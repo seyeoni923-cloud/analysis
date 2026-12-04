@@ -123,8 +123,8 @@ export const GROUP_SORTS: { value: GroupSort; label: string }[] = [
   { value: 'name', label: '석번·이름 순' },
 ];
 export const ITEM_SORTS: { value: ItemSort; label: string }[] = [
-  { value: 'date', label: '날짜 최신순' },
-  { value: 'price', label: '단가 낮은순' },
+  { value: 'date', label: '최신순' },
+  { value: 'price', label: '단가순' },
 ];
 
 const CUR_ORDER: Record<string, number> = { USD: 0, KRW: 1 };

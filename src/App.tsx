@@ -125,7 +125,7 @@ export default function App() {
   }, [all]);
 
   const filtered = useMemo(() => all.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [all, filters, deferredQuery]);
-  const groups = useMemo(() => groupRecords(filtered, sort.group, sort.item), [filtered, sort]);
+  const groups = useMemo(() => groupRecords(filtered, 'count', sort.item), [filtered, sort]);
   const scrolled = useRef(false);
   useEffect(() => {
     if (scrolled.current || records === undefined) return;
@@ -215,7 +215,7 @@ export default function App() {
           </button>
         </div>
 
-        <div className="two selects">
+        <div className="three selects">
           <div>
             <label className="mini-label" htmlFor="sel-th">두께</label>
             <select id="sel-th" className={'select' + (filters.thickness ? ' active' : '')} value={filters.thickness} onChange={(e) => setFilters((p) => ({ ...p, thickness: e.target.value }))}>
@@ -231,6 +231,14 @@ export default function App() {
               <option value="">전체 마감</option>
               {finishOpts.map((t) => (
                 <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mini-label" htmlFor="sel-sort">정렬</label>
+            <select id="sel-sort" className={'select' + (sort.item !== 'date' ? ' active' : '')} value={sort.item} onChange={(e) => setSort((s) => ({ ...s, item: e.target.value as ItemSort }))}>
+              {ITEM_SORTS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
           </div>
@@ -274,21 +282,6 @@ export default function App() {
           </div>
         )}
 
-        {groups.length > 0 && (
-          <div className="sort-row">
-            <span className="mini-label">정렬</span>
-            <select className="select sm" aria-label="석재 묶음 정렬" value={sort.group} onChange={(e) => setSort((s) => ({ ...s, group: e.target.value as GroupSort }))}>
-              {GROUP_SORTS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-            <select className="select sm" aria-label="묶음 안 정렬" value={sort.item} onChange={(e) => setSort((s) => ({ ...s, item: e.target.value as ItemSort }))}>
-              {ITEM_SORTS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-          </div>
-        )}
       </section>
 
       <main className="list">

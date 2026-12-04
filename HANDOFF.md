@@ -127,7 +127,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 
 ### 목록
 - 그룹 키 `stoneNumber|stoneName`, 제목 `"602 포천석"`
-- 정렬 select 2개(검색창 아래, localStorage `stone-price-table:sort`에 기억): 묶음 = 건수 많은 순(기본)/최근 등록 순/석번·이름 순, 묶음 안 = 날짜 최신순(기본)/단가 낮은순(같은 통화·단위끼리 묶은 뒤 낮은 가격부터, 환산 없음)
+- 묶음 순서는 건수 많은 순 고정(사용자 요청으로 묶음 정렬 선택 제거). 묶음 안 정렬 select는 두께·마감과 한 줄(3칸): 최신순(기본)/단가순(같은 통화·단위끼리 묶은 뒤 낮은 가격부터, 환산 없음). localStorage `stone-price-table:sort`에 기억
 - 헤더 우측 `N건 · 거래처 M곳`
 - 카드: 보조줄 `거래처 · 작업지 · 운송경로 · ★ 최저가`, 본문 `마감 두께 · 폭`, 우측 파란 굵은 가격
 - 카드 좌측 4px 스트립 = 기록 컬러 hex, 컬러 없으면 남색 `#1d3b8a`
