@@ -8,7 +8,7 @@ export function isImportVendor(v: string): boolean {
   return IMPORT_VENDORS.includes(v.trim());
 }
 
-export const FINISHES = ['연마', '버너', '버너브러쉬', '혼드', '잔다듬', '샌딩', '잔다듬브러쉬', '샌딩브러쉬', '레더', '자연면', '무광'];
+export const FINISHES = ['연마', '버너', '버너브러쉬', '혼드', '잔다듬', '샌딩', '잔다듬 브러쉬', '샌딩 브러쉬', '레더', '자연면', '무광'];
 
 export const THICKNESSES = ['20T', '30T', '40T', '50T', '100T'];
 export const FILTER_THICKNESSES = THICKNESSES;

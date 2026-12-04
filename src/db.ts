@@ -61,6 +61,25 @@ class StoneDB extends Dexie {
             if (m) r.width = 'W' + m[1];
           }),
       );
+    // v7: 마감 이름 띄어쓰기 「잔다듬브러쉬」→「잔다듬 브러쉬」, 「샌딩브러쉬」→「샌딩 브러쉬」
+    this.version(7)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx
+          .table('records')
+          .toCollection()
+          .modify((r: StonePriceRecord) => {
+            const f = String(r.finish ?? '');
+            const g = f
+              .split('/')
+              .map((x) => {
+                const t = x.trim();
+                return t === '잔다듬브러쉬' ? '잔다듬 브러쉬' : t === '샌딩브러쉬' ? '샌딩 브러쉬' : t;
+              })
+              .join('/');
+            if (g !== f && f.includes('브러쉬')) r.finish = g;
+          }),
+      );
   }
 }
 
