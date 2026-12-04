@@ -243,6 +243,8 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - **컬러**: 입력 폼에서 석번·석종이름 바로 아래(`ColorField.tsx`). 「＋ 컬러 추가」로 사용자가 앱에서 새 컬러(이름+색) 추가 → localStorage `stone-price-table:colors`, JSON 백업에 `colors`로 포함·가져오기 시 합침. ⚙️ 「내가 추가한 컬러」에서 삭제. 필터 색 견본·카드 색 띠는 `allColors()`/`colorHex()` 사용
 - 컬러를 저장할 때 같은 석재(석번+석종이름 동일)의 다른 기록 컬러가 다르면 「같이 지정」 물어봄. 새 기록에서 석번·석종이름을 입력하면 같은 석재의 컬러 자동 채움(직접 고르면 안 바꿈)
 - 칩 선택지에 없는 기존 값(예: 구분·컬러의 예전 값)도 선택된 칩으로 표시 → 수정/업데이트 시 기존 정보가 그대로 선택돼 보임
+- **마감 추가**: 입력 폼 마감 칩 끝 「＋ 마감 추가」(ChipField `onAdd`) → localStorage `stone-price-table:finishes`, JSON 백업 `finishes`, ⚙️ 「내가 추가한 마감」에서 삭제. 마감 필터에도 반영
+- **카드 왼쪽 색 띠 = 거래처 색** (`vendorColor()`, options.ts. 빨강·초록은 ▲▼·최저가와 겹쳐 피함). 카드 첫 줄 거래처 이름도 같은 색, 필터 거래처 칩에 색 점. 석재 컬러는 묶음 제목 앞 동그라미로 표시
 
 ## 8. 배포·전달 방식 (사용자 선호)
 

@@ -89,6 +89,63 @@ export function allColors(): ColorDef[] {
   return [...COLORS, ...customColors()];
 }
 
+/** 사용자가 앱에서 추가한 마감 (localStorage, JSON 백업에도 포함) */
+const CUSTOM_FINISHES_KEY = 'stone-price-table:finishes';
+export function customFinishes(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(CUSTOM_FINISHES_KEY) ?? '[]');
+    return Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string' && x.trim()).map((x: string) => x.trim()))] : [];
+  } catch {
+    return [];
+  }
+}
+function saveCustomFinishes(list: string[]) {
+  localStorage.setItem(CUSTOM_FINISHES_KEY, JSON.stringify(list));
+}
+/** 이미 있는 마감이면 false. 「/」는 복수 마감 구분자라 이름에 못 씀 */
+export function addCustomFinish(name: string): boolean {
+  const v = name.trim().replace(/\//g, '');
+  if (!v || allFinishes().includes(v)) return false;
+  saveCustomFinishes([...customFinishes(), v]);
+  return true;
+}
+export function removeCustomFinish(v: string) {
+  saveCustomFinishes(customFinishes().filter((x) => x !== v));
+}
+export function mergeCustomFinishes(list: unknown[]) {
+  const cur = customFinishes();
+  for (const x of list) if (typeof x === 'string' && x.trim() && !FINISHES.includes(x.trim()) && !cur.includes(x.trim())) cur.push(x.trim());
+  saveCustomFinishes(cur);
+}
+export function allFinishes(): string[] {
+  return [...FINISHES, ...customFinishes()];
+}
+
+/** 거래처별 카드 왼쪽 색 띠·거래처 이름 색 (빨강/초록은 ▲▼·최저가와 헷갈려 피함) */
+const VENDOR_COLORS: Record<string, string> = {
+  한성무역: '#1e3a8a',
+  신영석재: '#ea580c',
+  화암석재: '#7c3aed',
+  민은석재: '#0891b2',
+  건성석재: '#db2777',
+  알래스카타일앤석재: '#0d9488',
+  타이거석재: '#ca8a04',
+  산돌석재: '#65a30d',
+  형제석재: '#a16207',
+  한화무역: '#4f46e5',
+  천복무역: '#be185d',
+  대주스톤: '#475569',
+  기타업체: '#9ca3af',
+};
+const VENDOR_FALLBACK = ['#0369a1', '#9333ea', '#c2410c', '#0f766e', '#854d0e', '#6d28d9', '#155e75', '#86198f'];
+export function vendorColor(v: string): string {
+  const k = v.trim();
+  if (VENDOR_COLORS[k]) return VENDOR_COLORS[k];
+  let h = 0;
+  for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return VENDOR_FALLBACK[h % VENDOR_FALLBACK.length];
+}
+
 export function colorHex(color: string): string | null {
   return allColors().find((c) => c.value === color)?.hex ?? null;
 }

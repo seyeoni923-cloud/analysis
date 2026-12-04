@@ -1,5 +1,5 @@
 import type { StonePriceRecord } from '../types';
-import { colorHex } from '../options';
+import { vendorColor } from '../options';
 import { formatPrice, formatRecordPrice } from '../utils';
 
 interface Props {
@@ -51,8 +51,8 @@ function Spark({ list }: { list: StonePriceRecord[] }) {
 }
 
 export default function RecordCard({ r, history, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
-  const strip = colorHex(r.color) ?? '#1d3b8a';
-  const sub = [r.vendor, r.workLocation, r.route].filter(Boolean).join(' · ');
+  const strip = vendorColor(r.vendor); // 왼쪽 색 띠 = 거래처 색
+  const sub = [r.workLocation, r.route].filter(Boolean).join(' · ');
   const spec = [[r.finish, r.thickness].filter(Boolean).join(' '), r.width].filter(Boolean).join(' · ') || '규격 미입력';
   const prev = history[1];
 
@@ -60,7 +60,8 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
     <div className={'pcard' + (open ? ' open' : '')} style={{ ['--strip' as string]: strip }}>
       <div className="pcard-top">
         <div className="pcard-sub">
-          {sub}
+          <b className="pcard-vendor" style={{ color: strip }}>{r.vendor}</b>
+          {sub && ' · ' + sub}
           {lowest && <span className="lowest"> · ★ 최저가</span>}
         </div>
         <button type="button" className="caret" aria-expanded={open} aria-label={open ? '상세 닫기' : '상세 보기'} onClick={onToggle}>

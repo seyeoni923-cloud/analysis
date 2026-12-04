@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
-import { allColors, DOMESTIC_VENDORS, FILTER_THICKNESSES, FINISHES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
+import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
 import { GROUP_SORTS, ITEM_SORTS, buildSeries, seriesKey as seriesKeyOf, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
@@ -116,7 +116,7 @@ export default function App() {
   // 필터 선택지: 기본값 + 실제 데이터에 있는 사용자 입력값
   // 범위 두께(40-50T 등)는 드롭다운에 넣지 않음
   const thicknessOpts = useMemo(() => uniq(FILTER_THICKNESSES, all.map((r) => r.thickness).filter((t) => !t.includes('-'))), [all]);
-  const finishOpts = useMemo(() => uniq(FINISHES, all.flatMap((r) => splitFinish(r.finish))), [all]);
+  const finishOpts = useMemo(() => uniq(allFinishes(), all.flatMap((r) => splitFinish(r.finish))), [all]);
   const workOpts = useMemo(() => [...uniq(WORK_LOCATIONS, all.map((r) => r.workLocation.trim())), UNASSIGNED], [all]);
   const typeOpts = useMemo(() => uniq(STONE_TYPES, all.map((r) => r.stoneType.trim())), [all]);
   // 거래처: 수입 / 국내 두 줄. 기본 목록 + 데이터에만 있는 거래처(국내 줄 끝)
@@ -257,8 +257,8 @@ export default function App() {
         {panelOpen && (
           <div className="panel">
             <FilterRow label="작업지" options={workOpts} value={filters.workLocation} onPick={(v) => setF('workLocation', v)} onAll={() => setFilters((p) => ({ ...p, workLocation: '' }))} />
-            <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => setF('vendor', v)} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
-            <FilterRow label="국내" options={vendorRows.dom} value={filters.vendor} onPick={(v) => setF('vendor', v)} />
+            <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
+            <FilterRow label="국내" options={vendorRows.dom} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} />
             <FilterRow label="구분" options={typeOpts} value={filters.stoneType} onPick={(v) => setF('stoneType', v)} onAll={() => setFilters((p) => ({ ...p, stoneType: '' }))} />
           </div>
         )}
@@ -329,7 +329,13 @@ export default function App() {
             return (
               <section key={g.key} className="group">
                 <div className="group-head">
-                  <h2>{g.title}</h2>
+                  <h2>
+                    {(() => {
+                      const hex = colorHex(g.records.find((x) => x.color)?.color ?? '');
+                      return hex ? <span className="stone-dot" style={{ background: hex }} title="석재 컬러" /> : null;
+                    })()}
+                    {g.title}
+                  </h2>
                   <span>
                     {g.records.length}건 · 거래처 {g.vendorCount}곳
                   </span>
@@ -385,7 +391,7 @@ export default function App() {
   );
 }
 
-function FilterRow({ label, options, value, onPick, onAll, emptyText }: { label: string; options: string[]; value: string; onPick: (v: string) => void; onAll?: () => void; emptyText?: string }) {
+function FilterRow({ label, options, value, onPick, onAll, emptyText, dot }: { label: string; options: string[]; value: string; onPick: (v: string) => void; onAll?: () => void; emptyText?: string; dot?: (o: string) => string }) {
   return (
     <div className="frow">
       <span className="mini-label">{label}</span>
@@ -398,6 +404,7 @@ function FilterRow({ label, options, value, onPick, onAll, emptyText }: { label:
         {options.length === 0 && emptyText && <span className="muted sm">{emptyText}</span>}
         {options.map((o) => (
           <button key={o} type="button" className={'chip sm' + (value === o ? ' on solid' : '')} aria-pressed={value === o} onClick={() => onPick(o)}>
+            {dot && <span className="vdot" style={{ background: dot(o) }} />}
             {o}
           </button>
         ))}

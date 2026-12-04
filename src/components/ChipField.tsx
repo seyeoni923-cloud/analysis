@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { alertDialog } from './Dialog';
 import { splitFinish } from '../utils';
 
 interface Props {
@@ -18,10 +19,14 @@ interface Props {
   fieldId?: string;
   /** 칩을 이름 붙인 줄로 나눠 표시 (예: 수입 / 국내). 주면 options 대신 사용 */
   groups?: { label: string; options: string[] }[];
+  /** 「＋ 추가」 칩으로 선택지 추가 (저장 성공 시 true). 주면 직접 입력칸 대신 사용 */
+  onAdd?: (name: string) => boolean;
 }
 
-export default function ChipField({ label, options, value, onChange, custom, multi, required, error, placeholder, fieldId, groups }: Props) {
+export default function ChipField({ label, options, value, onChange, custom, multi, required, error, placeholder, fieldId, groups, onAdd }: Props) {
   const id = useId();
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
   const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
   const selected = multi ? splitFinish(value) : [value];
   // 선택지에 없는 기존 값(예전 두께 40-50T, 직접 입력한 값)도 선택된 칩으로 보여 줌
@@ -37,6 +42,15 @@ export default function ChipField({ label, options, value, onChange, custom, mul
       if (!required) onChange('');
     } else onChange(v);
   };
+
+  async function addNew() {
+    const n = newName.trim().replace(/\//g, '');
+    if (!n) return alertDialog(`새 ${label} 이름을 입력하세요.`);
+    if (!onAdd!(n) && !known.includes(n)) return alertDialog(`「${n}」은(는) 추가할 수 없습니다.`);
+    if (!selected.includes(n)) toggle(n);
+    setAdding(false);
+    setNewName('');
+  }
 
   return (
     <div className={'field' + (error ? ' has-error' : '')} id={fieldId}>
@@ -75,6 +89,18 @@ export default function ChipField({ label, options, value, onChange, custom, mul
               {v}
             </button>
           ))}
+          {onAdd && !adding && (
+            <button type="button" className="chip add-chip" onClick={() => setAdding(true)}>
+              ＋ {label} 추가
+            </button>
+          )}
+        </div>
+      )}
+      {onAdd && adding && (
+        <div className="inline-add">
+          <input className="input" value={newName} placeholder={`새 ${label} 이름`} autoFocus onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addNew()} />
+          <button type="button" className="btn-ghost sm" onClick={() => setAdding(false)}>취소</button>
+          <button type="button" className="btn-primary sm" onClick={addNew}>추가</button>
         </div>
       )}
       {custom && (

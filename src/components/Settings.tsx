@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { StonePriceRecord } from '../types';
 import { db, restoreSeed } from '../db';
-import { customColors, mergeCustomColors, removeCustomColor } from '../options';
-import { parseBackupColors, BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
+import { customColors, customFinishes, mergeCustomColors, mergeCustomFinishes, removeCustomColor, removeCustomFinish } from '../options';
+import { parseBackupColors, parseBackupFinishes, BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
 import { alertDialog, confirmDialog } from './Dialog';
 
 interface Props {
@@ -14,7 +14,8 @@ interface Props {
 export default function Settings({ records, onClose, toast }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ kind: 'json' | 'csv'; list: StonePriceRecord[]; colors?: { value?: unknown; hex?: unknown }[] } | null>(null);
+  const [pending, setPending] = useState<{ kind: 'json' | 'csv'; list: StonePriceRecord[]; colors?: { value?: unknown; hex?: unknown }[]; finishes?: unknown[] } | null>(null);
+  const [finishes, setFinishes] = useState(customFinishes);
   const [colors, setColors] = useState(customColors);
   const [lastBackup, setLastBackupState] = useState(getLastBackup);
 
@@ -26,7 +27,7 @@ export default function Settings({ records, onClose, toast }: Props) {
       const text = kind === 'json' ? await f.text() : '';
       const list = kind === 'json' ? parseBackup(text) : parseCSVRecords(decodeText(await f.arrayBuffer()));
       if (!list.length) throw new Error('파일에 기록이 없습니다.');
-      setPending({ kind, list, colors: kind === 'json' ? parseBackupColors(text) : [] });
+      setPending({ kind, list, colors: kind === 'json' ? parseBackupColors(text) : [], finishes: kind === 'json' ? parseBackupFinishes(text) : [] });
     } catch (err) {
       await alertDialog((err as Error).message, { title: '가져오기 실패' });
     }
@@ -48,6 +49,10 @@ export default function Settings({ records, onClose, toast }: Props) {
     if (pending.colors?.length) {
       mergeCustomColors(pending.colors);
       setColors(customColors());
+    }
+    if (pending.finishes?.length) {
+      mergeCustomFinishes(pending.finishes);
+      setFinishes(customFinishes());
     }
     setPending(null);
     if (mode === 'replace') return toast(`${list.length}건으로 교체했습니다`);
@@ -149,6 +154,31 @@ export default function Settings({ records, onClose, toast }: Props) {
             </ul>
           ) : (
             <p className="note sm-note">단가 입력 화면의 컬러에서 「＋ 컬러 추가」로 새 컬러를 만들 수 있습니다. 만든 컬러는 JSON 백업에도 함께 저장됩니다.</p>
+          )}
+
+          <h3 className="sec">내가 추가한 마감</h3>
+          {finishes.length ? (
+            <ul className="color-manage">
+              {finishes.map((f) => (
+                <li key={f}>
+                  <span className="grow">{f}</span>
+                  <button
+                    type="button"
+                    className="link sm danger"
+                    onClick={async () => {
+                      const n = records.filter((r) => r.finish.split('/').map((x) => x.trim()).includes(f)).length;
+                      if (!(await confirmDialog(`「${f}」 마감을 선택지에서 뺄까요?` + (n ? `\n이 마감으로 저장된 기록 ${n}건은 그대로 남습니다.` : ''), { okText: '빼기', danger: true }))) return;
+                      removeCustomFinish(f);
+                      setFinishes(customFinishes());
+                    }}
+                  >
+                    삭제
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="note sm-note">단가 입력 화면의 마감에서 「＋ 마감 추가」로 새 마감을 만들 수 있습니다. JSON 백업에도 함께 저장됩니다.</p>
           )}
 
           <h3 className="sec">기타</h3>

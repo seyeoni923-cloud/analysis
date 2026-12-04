@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
-import { CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, FINISHES, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
+import { CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, addCustomFinish, allFinishes, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
 import { formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, todayISO, uuid } from '../utils';
 import { db } from '../db';
 import ChipField from './ChipField';
@@ -240,7 +240,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             }}
           />
 
-          <ChipField label="마감" options={FINISHES} value={d.finish} onChange={(v) => set('finish', v)} custom multi />
+          <ChipField label="마감" options={allFinishes()} value={d.finish} onChange={(v) => set('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
           <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
