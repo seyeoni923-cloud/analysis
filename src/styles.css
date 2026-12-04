@@ -125,7 +125,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .pcard.open .caret { transform: rotate(180deg); }
 .pcard-main { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 6px; cursor: pointer; }
 .pcard-spec { font-size: 16px; font-weight: 800; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
-.pcard-price { flex: none; font-size: 17px; font-weight: 800; color: var(--blue); max-width: 60%; text-align: right; overflow-wrap: anywhere; }
+.pcard-amount { flex: none; max-width: 60%; text-align: right; }
+.pcard-price { font-size: 17px; font-weight: 800; color: var(--blue); overflow-wrap: anywhere; line-height: 1.2; }
+.pcard-unit { margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--sub); white-space: nowrap; }
 .pcard-detail { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .pcard-detail dl { margin: 0; display: grid; grid-template-columns: 64px 1fr; gap: 4px 8px; font-size: 14px; }
 .pcard-detail dt { color: var(--sub); }

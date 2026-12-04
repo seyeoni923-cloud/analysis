@@ -1,6 +1,6 @@
 import type { StonePriceRecord } from '../types';
 import { qtyUnitLabel, vendorColor } from '../options';
-import { formatPrice, formatRecordPrice } from '../utils';
+import { formatPrice, formatRecordAmount, unitCaption } from '../utils';
 
 interface Props {
   r: StonePriceRecord; // 이 흐름의 최신 기록
@@ -72,7 +72,10 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
       </div>
       <div className="pcard-main" onClick={onToggle}>
         <div className="pcard-spec">{spec}</div>
-        <div className="pcard-price">{formatRecordPrice(r)}</div>
+        <div className="pcard-amount">
+          <div className="pcard-price">{formatRecordAmount(r)}</div>
+          <div className="pcard-unit">{unitCaption(r.priceUnit)}</div>
+        </div>
       </div>
       {prev && (
         <div className="pcard-trend" onClick={onToggle}>
@@ -97,13 +100,13 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
 
           {history.length > 1 && (
             <div className="flow">
-              <div className="flow-head">단가 흐름 <span>{history.length}회 견적</span></div>
+              <div className="flow-head">단가 흐름 <span>{unitCaption(r.priceUnit)} · {history.length}회 견적</span></div>
               <Spark list={history} />
               <ul className="flow-list">
                 {history.map((h, i) => (
                   <li key={h.id} className={i === 0 ? 'now' : ''}>
                     <span className="flow-date">{h.date}</span>
-                    <span className="flow-price">{formatRecordPrice(h)}</span>
+                    <span className="flow-price">{formatRecordAmount(h)}{h.priceUnit !== r.priceUnit && <small> {unitCaption(h.priceUnit)}</small>}</span>
                     <span className="flow-delta">{history[i + 1] ? <Delta now={h} prev={history[i + 1]} /> : <span className="delta same">처음</span>}</span>
                     {i > 0 && (
                       <span className="flow-act">

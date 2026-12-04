@@ -54,6 +54,15 @@ export function formatPrice(price: number, currency: Currency, unit?: PriceUnit)
   return unit ? base + unitSuffix(unit) : base;
 }
 
+/** 단가만(단위 없이): "$53 / $64 / $74.5" — 카드에서는 단위를 금액 아래에 따로 표시 */
+export function formatRecordAmount(r: Pick<StonePriceRecord, 'price' | 'extraPrices' | 'currency'>): string {
+  return [r.price, ...(r.extraPrices ?? [])].map((p) => formatPrice(p, r.currency)).join(' / ');
+}
+/** 카드 금액 아래 단위 설명 */
+export function unitCaption(u: PriceUnit): string {
+  return u === 'M2' ? '헤베당 · m²' : u === 'M' ? '미터당 · m' : u === 'EA' ? '개당' : u === 'PALLET' ? '1파렛트당' : '';
+}
+
 /** 기록의 모든 단가 표시: "$53 / $64 / $74.5/m²" */
 export function formatRecordPrice(r: Pick<StonePriceRecord, 'price' | 'extraPrices' | 'currency' | 'priceUnit'>): string {
   const all = [r.price, ...(r.extraPrices ?? [])];
