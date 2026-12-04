@@ -2,15 +2,15 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
-import { COLORS, FILTER_THICKNESSES, FINISHES, STONE_TYPES, UNASSIGNED, WORK_LOCATIONS } from './options';
-import { GROUP_SORTS, ITEM_SORTS, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
+import { COLORS, DOMESTIC_VENDORS, FILTER_THICKNESSES, FINISHES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
+import { GROUP_SORTS, ITEM_SORTS, buildSeries, seriesKey as seriesKeyOf, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
 import PricePickSheet, { buyUrl, canBuy } from './components/BuySheet';
 import { DialogHost, alertDialog, confirmDialog } from './components/Dialog';
 
-type FormState = { mode: 'new' | 'edit' | 'copy'; record: StonePriceRecord | null } | null;
+type FormState = { mode: 'new' | 'edit' | 'copy' | 'update'; record: StonePriceRecord | null } | null;
 
 const SORT_KEY = 'stone-price-table:sort';
 // 원가계산 화면을 다녀와도 검색·필터·스크롤이 유지되도록 (이번 실행 동안만)
@@ -114,17 +114,25 @@ export default function App() {
   const setF = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters((p) => ({ ...p, [k]: p[k] === v ? '' : v }));
 
   // 필터 선택지: 기본값 + 실제 데이터에 있는 사용자 입력값
-  const thicknessOpts = useMemo(() => uniq(FILTER_THICKNESSES, all.map((r) => r.thickness)), [all]);
+  // 범위 두께(40-50T 등)는 드롭다운에 넣지 않음
+  const thicknessOpts = useMemo(() => uniq(FILTER_THICKNESSES, all.map((r) => r.thickness).filter((t) => !t.includes('-'))), [all]);
   const finishOpts = useMemo(() => uniq(FINISHES, all.flatMap((r) => splitFinish(r.finish))), [all]);
   const workOpts = useMemo(() => [...uniq(WORK_LOCATIONS, all.map((r) => r.workLocation.trim())), UNASSIGNED], [all]);
   const typeOpts = useMemo(() => uniq(STONE_TYPES, all.map((r) => r.stoneType.trim())), [all]);
-  const vendorOpts = useMemo(() => {
-    const cnt = new Map<string, number>();
-    all.forEach((r) => r.vendor.trim() && cnt.set(r.vendor.trim(), (cnt.get(r.vendor.trim()) ?? 0) + 1));
-    return [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => v);
+  // 거래처: 수입 / 국내 두 줄. 기본 목록 + 데이터에만 있는 거래처(국내 줄 끝)
+  const vendorRows = useMemo(() => {
+    const extra = [...new Set(all.map((r) => r.vendor.trim()).filter(Boolean))].filter((v) => !VENDORS.includes(v));
+    return {
+      imp: [...IMPORT_VENDORS, ...extra.filter(isImportVendor)],
+      dom: [...DOMESTIC_VENDORS, ...extra.filter((v) => !isImportVendor(v))],
+    };
   }, [all]);
 
-  const filtered = useMemo(() => all.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [all, filters, deferredQuery]);
+  // 단가 흐름: 같은 조건 기록을 묶고, 목록에는 최신 기록만
+  const series = useMemo(() => buildSeries(all), [all]);
+  const latestAll = useMemo(() => [...series.values()].map((h) => h[0]), [series]);
+
+  const filtered = useMemo(() => latestAll.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [latestAll, filters, deferredQuery]);
   const groups = useMemo(() => groupRecords(filtered, 'count', sort.item), [filtered, sort]);
   const scrolled = useRef(false);
   useEffect(() => {
@@ -143,7 +151,9 @@ export default function App() {
 
   async function del(r: StonePriceRecord) {
     const name = [r.stoneNumber, r.stoneName].filter(Boolean).join(' ');
-    if (!(await confirmDialog(`${name} · ${r.vendor} 기록을 삭제할까요?`, { okText: '삭제', danger: true }))) return;
+    const others = all.filter((x) => x.id !== r.id && seriesKeyOf(x) === seriesKeyOf(r)).length;
+    const msg = `${name} · ${r.vendor}\n${r.date} 단가 기록을 삭제할까요?` + (others ? `\n(같은 조건의 다른 단가 ${others}건은 남습니다)` : '');
+    if (!(await confirmDialog(msg, { okText: '삭제', danger: true }))) return;
     await db.records.delete(r.id);
     setOpenId(null);
     toast('삭제했습니다');
@@ -203,7 +213,7 @@ export default function App() {
               <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
               <path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="석번(602), 석종이름(포천석), 거래처, 작업" aria-label="검색" enterKeyHint="search" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="석번(602), 석종이름(포천석)" aria-label="검색" enterKeyHint="search" />
             {query && (
               <button type="button" className="clear" aria-label="검색어 지우기" onClick={() => setQuery('')}>
                 ×
@@ -247,7 +257,8 @@ export default function App() {
         {panelOpen && (
           <div className="panel">
             <FilterRow label="작업지" options={workOpts} value={filters.workLocation} onPick={(v) => setF('workLocation', v)} onAll={() => setFilters((p) => ({ ...p, workLocation: '' }))} />
-            <FilterRow label="거래처" options={vendorOpts} value={filters.vendor} onPick={(v) => setF('vendor', v)} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} emptyText="등록된 거래처 없음" />
+            <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => setF('vendor', v)} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
+            <FilterRow label="국내" options={vendorRows.dom} value={filters.vendor} onPick={(v) => setF('vendor', v)} />
             <FilterRow label="구분" options={typeOpts} value={filters.stoneType} onPick={(v) => setF('stoneType', v)} onAll={() => setFilters((p) => ({ ...p, stoneType: '' }))} />
           </div>
         )}
@@ -255,7 +266,7 @@ export default function App() {
         {activeCount > 0 && all.length > 0 && (
           <div className="result-bar">
             <span>
-              결과 <b>{filtered.length}</b>건 / 전체 {all.length}건
+              결과 <b>{filtered.length}</b>건 / 전체 {latestAll.length}건
             </span>
             <button type="button" className="link" onClick={resetAll}>
               필터 초기화
@@ -327,12 +338,14 @@ export default function App() {
                   <RecordCard
                     key={r.id}
                     r={r}
+                    history={series.get(r.id) ?? [r]}
                     lowest={low.has(r.id)}
                     open={openId === r.id}
                     onToggle={() => setOpenId((cur) => (cur === r.id ? null : r.id))}
-                    onEdit={() => setForm({ mode: 'edit', record: r })}
+                    onUpdate={() => setForm({ mode: 'update', record: r })}
+                    onEdit={(rec) => setForm({ mode: 'edit', record: rec })}
                     onCopy={() => setForm({ mode: 'copy', record: r })}
-                    onDelete={() => del(r)}
+                    onDelete={(rec) => del(rec)}
                     onBuy={() => {
                       if (!canBuy(r)) {
                         alertDialog('구매원가 계산기는 달러(USD) 헤베당·미터당·개당 단가만 계산합니다.\n원화·파렛트 단가는 넘길 수 없어요.', { title: '계산기로 넘길 수 없는 단가' });
@@ -354,7 +367,9 @@ export default function App() {
           mode={form.mode}
           allRecords={all}
           onClose={() => setForm(null)}
-          onSaved={(msg) => {
+          onSaved={(msg, id) => {
+            // 단가 업데이트·수정 후에도 그 카드를 펼친 채로 (최신 기록 id로)
+            if (form.mode === 'update') setOpenId(id);
             setForm(null);
             toast(msg);
           }}
@@ -370,14 +385,16 @@ export default function App() {
   );
 }
 
-function FilterRow({ label, options, value, onPick, onAll, emptyText }: { label: string; options: string[]; value: string; onPick: (v: string) => void; onAll: () => void; emptyText?: string }) {
+function FilterRow({ label, options, value, onPick, onAll, emptyText }: { label: string; options: string[]; value: string; onPick: (v: string) => void; onAll?: () => void; emptyText?: string }) {
   return (
     <div className="frow">
       <span className="mini-label">{label}</span>
       <div className="chips scroll">
-        <button type="button" className={'chip sm' + (!value ? ' on solid' : '')} onClick={onAll}>
-          전체
-        </button>
+        {onAll && (
+          <button type="button" className={'chip sm' + (!value ? ' on solid' : '')} onClick={onAll}>
+            전체
+          </button>
+        )}
         {options.length === 0 && emptyText && <span className="muted sm">{emptyText}</span>}
         {options.map((o) => (
           <button key={o} type="button" className={'chip sm' + (value === o ? ' on solid' : '')} aria-pressed={value === o} onClick={() => onPick(o)}>

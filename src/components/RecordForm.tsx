@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
-import { COLORS, CURRENCIES, FINISHES, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS } from '../options';
+import { COLORS, CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, FINISHES, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
 import { formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, todayISO, uuid } from '../utils';
 import { db } from '../db';
 import ChipField from './ChipField';
@@ -9,10 +9,10 @@ import { alertDialog, confirmDialog } from './Dialog';
 interface Props {
   /** mode=edit 이면 기존 id 유지, copy 면 값만 복사해 새 기록 */
   initial: StonePriceRecord | null;
-  mode: 'new' | 'edit' | 'copy';
+  mode: 'new' | 'edit' | 'copy' | 'update';
   allRecords: StonePriceRecord[];
   onClose: () => void;
-  onSaved: (msg: string) => void;
+  onSaved: (msg: string, id: string) => void;
 }
 
 interface Draft {
@@ -38,14 +38,14 @@ interface Draft {
 function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
   if (!r)
     return {
-      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: '',
+      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH,
       workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', quotationCompany: '', quantity: '', memo: '',
     };
   return {
-    date: mode === 'copy' ? todayISO() : r.date,
+    date: mode === 'copy' || mode === 'update' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
     stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
-    price: [r.price, ...(r.extraPrices ?? [])].join(' / '), quotationCompany: r.quotationCompany,
+    price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit}` : String(r.quantity),
     memo: r.memo,
   };
@@ -67,9 +67,12 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
   };
 
   // 기존 데이터에 쓰인 사용자 값도 칩으로 노출
-  const vendorOptions = useMemo(() => {
+  const vendorGroups = useMemo(() => {
     const extra = [...new Set(allRecords.map((r) => r.vendor.trim()).filter(Boolean))].filter((v) => !VENDORS.includes(v));
-    return [...VENDORS, ...extra];
+    return [
+      { label: '수입', options: [...IMPORT_VENDORS, ...extra.filter(isImportVendor)] },
+      { label: '국내', options: [...DOMESTIC_VENDORS, ...extra.filter((v) => !isImportVendor(v))] },
+    ];
   }, [allRecords]);
   const routeOptions = useMemo(() => {
     const extra = [...new Set(allRecords.map((r) => (r.route ?? '').trim()).filter(Boolean))].filter((v) => !ROUTES.includes(v));
@@ -93,7 +96,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
 
   async function save() {
     const errs: Errors = {};
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) errs.date = '날짜를 입력하세요.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) errs.date = '견적받은 날짜를 입력하세요.';
     if (!d.vendor.trim()) errs.vendor = '거래처를 선택하거나 입력하세요.';
     if (!d.stoneNumber.trim() && !d.stoneName.trim()) errs.stone = '석번 또는 석종이름 중 하나는 입력하세요.';
     const prices = parsePriceList(d.price);
@@ -138,14 +141,14 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     setSaving(true);
     try {
       await db.records.put(rec);
-      onSaved(mode === 'edit' ? '수정했습니다' : '저장했습니다');
+      onSaved(mode === 'edit' ? '수정했습니다' : mode === 'update' ? '새 단가를 저장했습니다' : '저장했습니다', rec.id);
     } catch (e) {
       await alertDialog((e as Error).message, { title: '저장 실패' });
       setSaving(false);
     }
   }
 
-  const title = mode === 'edit' ? '단가 수정' : mode === 'copy' ? '단가 추가 (복사)' : '새 단가 추가';
+  const title = mode === 'edit' ? '단가 수정' : mode === 'copy' ? '단가 추가 (복사)' : mode === 'update' ? '단가 업데이트' : '새 단가 추가';
 
   return (
     <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -158,8 +161,13 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
         </div>
 
         <div className="sheet-body" ref={bodyRef}>
+          {mode === 'update' && initial && (
+            <p className="note">
+              이전 단가 <b>{formatRecordPrice(initial)}</b> ({initial.date}). 새로 받은 견적의 <b>날짜와 단가</b>만 바꿔 저장하면 같은 카드에 최신 단가로 올라가고, 이전 단가는 「단가 흐름」에 남습니다.
+            </p>
+          )}
           <div className={'field' + (errors.date ? ' has-error' : '')} id="f-date">
-            <label className="field-label" htmlFor="in-date">날짜</label>
+            <label className="field-label" htmlFor="in-date">견적받은 날짜</label>
             <div className="row">
               <input id="in-date" ref={dateRef} type="date" className="input grow" value={d.date} onChange={(e) => set('date', e.target.value)} />
               <button
@@ -181,7 +189,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             {errors.date && <div className="field-error">{errors.date}</div>}
           </div>
 
-          <ChipField fieldId="f-vendor" label="거래처" options={vendorOptions} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
+          <ChipField fieldId="f-vendor" label="거래처" options={[]} groups={vendorGroups} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
 
           <div className={'field' + (errors.stone ? ' has-error' : '')} id="f-stone">
             <div className="two">
@@ -201,7 +209,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
           <ChipField label="컬러" options={COLORS.map((c) => c.value)} value={d.color} onChange={(v) => set('color', v)} />
-          <ChipField label="규격 (폭·각)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
+          <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routeOptions} value={d.route} onChange={(v) => set('route', v)} custom placeholder="예: 하문-인천" />
 
@@ -224,6 +232,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             <input
               className="input"
               aria-label="단가"
+              autoFocus={mode === 'update'}
               inputMode="decimal"
               value={d.price}
               placeholder="예: 27, 45,000 · 여러 단가는 53 / 64 / 74.5"

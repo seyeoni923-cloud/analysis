@@ -170,6 +170,34 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
   return groups;
 }
 
+// ───── 단가 흐름 (같은 조건의 단가를 날짜별로 묶음) ─────
+
+/** 같은 거래처·석재·규격·작업지·운송경로·통화·단위면 같은 「단가 흐름」. 새 단가 추가 시 날짜만 다른 기록이 쌓임 */
+export function seriesKey(r: StonePriceRecord): string {
+  return [r.vendor, r.stoneNumber, r.stoneName, r.thickness, r.finish, r.width, r.workLocation, r.route ?? '', r.currency, r.priceUnit]
+    .map((x) => String(x ?? '').trim())
+    .join('|');
+}
+
+const newestFirst = (a: StonePriceRecord, b: StonePriceRecord) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt);
+
+/** 최신 기록 id → 그 흐름의 전체 기록(최신순). 목록 카드는 최신 기록만 보여 준다 */
+export function buildSeries(records: StonePriceRecord[]): Map<string, StonePriceRecord[]> {
+  const byKey = new Map<string, StonePriceRecord[]>();
+  for (const r of records) {
+    const k = seriesKey(r);
+    const arr = byKey.get(k);
+    if (arr) arr.push(r);
+    else byKey.set(k, [r]);
+  }
+  const out = new Map<string, StonePriceRecord[]>();
+  for (const arr of byKey.values()) {
+    arr.sort(newestFirst);
+    out.set(arr[0].id, arr);
+  }
+  return out;
+}
+
 /**
  * 최저가 id 집합.
  * 비교군 = 같은 석재 그룹 + 같은 통화 + 같은 가격단위 (환율·단위 환산 없음).

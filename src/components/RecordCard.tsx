@@ -1,22 +1,60 @@
 import type { StonePriceRecord } from '../types';
 import { colorHex } from '../options';
-import { formatRecordPrice } from '../utils';
+import { formatPrice, formatRecordPrice } from '../utils';
 
 interface Props {
-  r: StonePriceRecord;
+  r: StonePriceRecord; // 이 흐름의 최신 기록
+  /** 같은 조건의 단가 기록 전체(최신순, r 포함). 2건 이상이면 「단가 흐름」 표시 */
+  history: StonePriceRecord[];
   lowest: boolean;
   open: boolean;
   onToggle: () => void;
-  onEdit: () => void;
+  onUpdate: () => void;
+  onEdit: (rec: StonePriceRecord) => void;
   onCopy: () => void;
-  onDelete: () => void;
+  onDelete: (rec: StonePriceRecord) => void;
   onBuy: () => void;
 }
 
-export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, onDelete, onBuy }: Props) {
+/** 단가 변화: 오르면 ▲(빨강), 내리면 ▼(초록). 금액은 대표 단가 기준 */
+function Delta({ now, prev }: { now: StonePriceRecord; prev: StonePriceRecord }) {
+  const d = Math.round((now.price - prev.price) * 1000) / 1000;
+  if (d === 0) return <span className="delta same">변동 없음</span>;
+  const up = d > 0;
+  return (
+    <span className={'delta ' + (up ? 'up' : 'down')}>
+      {up ? '▲' : '▼'} {formatPrice(Math.abs(d), now.currency)}
+    </span>
+  );
+}
+
+/** 오래된 → 최신 순으로 점을 잇는 작은 그래프 */
+function Spark({ list }: { list: StonePriceRecord[] }) {
+  const pts = [...list].reverse();
+  const W = 260;
+  const H = 54;
+  const pad = 8;
+  const vals = pts.map((p) => p.price);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const x = (i: number) => pad + (pts.length === 1 ? (W - pad * 2) / 2 : (i * (W - pad * 2)) / (pts.length - 1));
+  const y = (v: number) => (max === min ? H / 2 : pad + ((max - v) * (H - pad * 2)) / (max - min));
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ');
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="단가 흐름 그래프">
+      <path d={d} fill="none" stroke="var(--blue)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      {pts.map((p, i) => (
+        <circle key={p.id} cx={x(i)} cy={y(p.price)} r={i === pts.length - 1 ? 4 : 3} fill={i === pts.length - 1 ? 'var(--blue)' : '#fff'} stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+      ))}
+    </svg>
+  );
+}
+
+export default function RecordCard({ r, history, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
   const strip = colorHex(r.color) ?? '#1d3b8a';
   const sub = [r.vendor, r.workLocation, r.route].filter(Boolean).join(' · ');
-  const spec = [[r.finish.replace(/\//g, '/'), r.thickness].filter(Boolean).join(' '), r.width].filter(Boolean).join(' · ') || '규격 미입력';
+  const spec = [[r.finish, r.thickness].filter(Boolean).join(' '), r.width].filter(Boolean).join(' · ') || '규격 미입력';
+  const prev = history[1];
 
   return (
     <div className={'pcard' + (open ? ' open' : '')} style={{ ['--strip' as string]: strip }}>
@@ -35,11 +73,19 @@ export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, 
         <div className="pcard-spec">{spec}</div>
         <div className="pcard-price">{formatRecordPrice(r)}</div>
       </div>
+      {prev && (
+        <div className="pcard-trend" onClick={onToggle}>
+          <span>
+            {r.date.slice(2).replace(/-/g, '.')} 견적 · 이전 {formatPrice(prev.price, prev.currency)}
+          </span>
+          <Delta now={r} prev={prev} />
+        </div>
+      )}
 
       {open && (
         <div className="pcard-detail">
           <dl>
-            <dt>날짜</dt>
+            <dt>견적일</dt>
             <dd>{r.date}</dd>
             {r.stoneType && (<><dt>구분</dt><dd>{r.stoneType}</dd></>)}
             {r.color && (<><dt>컬러</dt><dd>{r.color}</dd></>)}
@@ -47,11 +93,35 @@ export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, 
             {r.quantity != null && (<><dt>물량</dt><dd>{r.quantity.toLocaleString('ko-KR')} {r.quantityUnit}</dd></>)}
             {r.memo && (<><dt>메모</dt><dd className="pre">{r.memo}</dd></>)}
           </dl>
-          <button type="button" className="btn-primary block buy-btn" onClick={onBuy}>🧮 구매원가 계산하기</button>
+
+          {history.length > 1 && (
+            <div className="flow">
+              <div className="flow-head">단가 흐름 <span>{history.length}회 견적</span></div>
+              <Spark list={history} />
+              <ul className="flow-list">
+                {history.map((h, i) => (
+                  <li key={h.id} className={i === 0 ? 'now' : ''}>
+                    <span className="flow-date">{h.date}</span>
+                    <span className="flow-price">{formatRecordPrice(h)}</span>
+                    <span className="flow-delta">{history[i + 1] ? <Delta now={h} prev={history[i + 1]} /> : <span className="delta same">처음</span>}</span>
+                    {i > 0 && (
+                      <span className="flow-act">
+                        <button type="button" className="link sm" onClick={() => onEdit(h)}>수정</button>
+                        <button type="button" className="link sm danger" onClick={() => onDelete(h)}>삭제</button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <button type="button" className="btn-primary block buy-btn" onClick={onBuy}>구매원가 계산하기</button>
           <div className="pcard-actions">
-            <button type="button" className="btn-outline sm" onClick={onEdit}>수정</button>
+            <button type="button" className="btn-outline sm strong" onClick={onUpdate}>단가 업데이트</button>
+            <button type="button" className="btn-outline sm" onClick={() => onEdit(r)}>수정</button>
             <button type="button" className="btn-outline sm" onClick={onCopy}>복사해서 추가</button>
-            <button type="button" className="btn-danger sm" onClick={onDelete}>삭제</button>
+            <button type="button" className="btn-danger sm" onClick={() => onDelete(r)}>삭제</button>
           </div>
         </div>
       )}

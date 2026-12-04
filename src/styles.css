@@ -131,7 +131,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .pcard-detail dt { color: var(--sub); }
 .pcard-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .pre { white-space: pre-wrap; }
-.pcard-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.pcard-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
 
 /* ── 빈 상태 ── */
 .empty { text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 36px 20px; color: var(--sub); }
@@ -235,3 +235,30 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .three > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .three .select { padding: 0 26px 0 10px; font-size: 14px; background-position: right 8px center; }
+
+/* 단가 흐름 */
+.pcard-trend { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--sub); }
+.delta { font-weight: 800; white-space: nowrap; font-size: 12px; }
+.delta.up { color: var(--red); }
+.delta.down { color: var(--green); }
+.delta.same { color: var(--muted); font-weight: 600; }
+.flow { margin-top: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; }
+.flow-head { font-size: 14px; font-weight: 800; display: flex; justify-content: space-between; align-items: baseline; }
+.flow-head span { font-size: 12px; color: var(--sub); font-weight: 600; }
+.spark { display: block; width: 100%; height: 54px; margin: 6px 0 4px; }
+.flow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.flow-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.flow-list li:first-child { border-top: 0; }
+.flow-list li.now .flow-price { color: var(--blue); font-weight: 800; }
+.flow-date { color: var(--sub); font-variant-numeric: tabular-nums; }
+.flow-price { font-weight: 700; text-align: right; white-space: nowrap; }
+.flow-delta { text-align: right; min-width: 64px; }
+.flow-act { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 4px; margin-top: -2px; }
+.link.sm { font-size: 12px; padding: 2px 6px; }
+.link.danger { color: var(--red); }
+.btn-outline.strong { border-color: var(--blue); color: var(--blue); }
+
+/* 입력 칩 묶음 (수입/국내 거래처) */
+.chip-group { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
+.chip-group:first-of-type { margin-top: 0; }
+.chip-group-label { flex: none; width: 30px; font-size: 12px; font-weight: 700; color: var(--sub); padding-top: 9px; }

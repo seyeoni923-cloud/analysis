@@ -1,15 +1,22 @@
 import type { Currency, PriceUnit } from './types';
 
-export const VENDORS = ['한성무역', '신영석재', '화암석재', '민은석재', '건성석재', '알래스카타일앤석재/타이거석재'];
+// 거래처: 수입업체 / 국내업체 (필터·입력 칩이 이 두 줄로 나뉨). 목록에 없는 거래처는 국내 줄 끝에 붙음
+export const IMPORT_VENDORS = ['한성무역', '신영석재', '화암석재', '민은석재'];
+export const DOMESTIC_VENDORS = ['건성석재', '알래스카타일앤석재', '타이거석재', '산돌석재', '형제석재', '한화무역', '천복무역', '대주스톤', '기타업체'];
+export const VENDORS = [...IMPORT_VENDORS, ...DOMESTIC_VENDORS];
+export function isImportVendor(v: string): boolean {
+  return IMPORT_VENDORS.includes(v.trim());
+}
 
 export const FINISHES = ['연마', '버너', '버너브러쉬', '혼드', '잔다듬', '샌딩', '잔다듬브러쉬', '샌딩브러쉬', '레더', '자연면', '무광'];
 
-export const THICKNESSES = ['20T', '30T', '40T', '50T'];
-export const FILTER_THICKNESSES = ['20T', '30T', '40T', '50T', '40-50T'];
+export const THICKNESSES = ['20T', '30T', '40T', '50T', '100T'];
+export const FILTER_THICKNESSES = THICKNESSES;
 
 export const STONE_TYPES = ['화강석', '대리석', '라임스톤'];
 
-export const WIDTHS = ['600폭', '700폭', '800폭', '900폭', '200각', '500각'];
+export const WIDTHS = ['600폭', '700폭', '800폭', '900폭'];
+export const DEFAULT_WIDTH = '600폭'; // 새 단가 추가 시 기본 선택
 
 export const WORK_LOCATIONS = ['산지', '내주(청도)', '하문', '국내'];
 export const UNASSIGNED = '미지정';
@@ -24,6 +31,7 @@ export const COLORS: { value: string; label: string; hex: string }[] = [
   { value: '노랑', label: '노랑', hex: '#f5c518' },
   { value: '주황', label: '주황', hex: '#f47b20' },
   { value: '레드', label: '레드', hex: '#d92d20' },
+  { value: '분홍', label: '분홍', hex: '#f4a3c0' },
 ];
 
 export const CURRENCIES: { value: Currency; label: string }[] = [

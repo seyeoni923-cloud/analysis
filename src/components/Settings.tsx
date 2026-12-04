@@ -123,7 +123,7 @@ export default function Settings({ records, onClose, toast }: Props) {
             type="button"
             className="btn-outline block"
             onClick={async () => {
-              if (!(await confirmDialog('기본 데이터(2026-12-04 기준 45건) 중 지금 목록에 없는 것만 다시 추가합니다.\n수정해 둔 기록은 그대로 둡니다. 계속할까요?', { okText: '추가' }))) return;
+              if (!(await confirmDialog('기본 데이터(2026-12-04 기준 46건) 중 지금 목록에 없는 것만 다시 추가합니다.\n수정해 둔 기록은 그대로 둡니다. 계속할까요?', { okText: '추가' }))) return;
               const n = await restoreSeed();
               toast(n ? `기본 데이터 ${n}건을 다시 넣었습니다` : '기본 데이터가 이미 모두 있습니다');
             }}

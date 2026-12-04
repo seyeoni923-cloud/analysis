@@ -16,9 +16,11 @@ interface Props {
   placeholder?: string;
   inputMode?: 'text' | 'decimal' | 'numeric';
   fieldId?: string;
+  /** 칩을 이름 붙인 줄로 나눠 표시 (예: 수입 / 국내). 주면 options 대신 사용 */
+  groups?: { label: string; options: string[] }[];
 }
 
-export default function ChipField({ label, options, value, onChange, custom, multi, required, error, placeholder, fieldId }: Props) {
+export default function ChipField({ label, options, value, onChange, custom, multi, required, error, placeholder, fieldId, groups }: Props) {
   const id = useId();
   const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
   const selected = multi ? splitFinish(value) : [value];
@@ -39,16 +41,34 @@ export default function ChipField({ label, options, value, onChange, custom, mul
         {label}
         {multi && <span className="field-hint">복수 선택 가능</span>}
       </div>
-      <div className="chips" role="group" aria-labelledby={id}>
-        {opts.map((o) => {
-          const on = selected.includes(o.value);
-          return (
-            <button key={o.value} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggle(o.value)}>
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
+      {groups ? (
+        groups.map((g) => (
+          <div key={g.label} className="chip-group">
+            <span className="chip-group-label">{g.label}</span>
+            <div className="chips" role="group" aria-label={`${label} ${g.label}`}>
+              {g.options.map((o) => {
+                const on = selected.includes(o);
+                return (
+                  <button key={o} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggle(o)}>
+                    {o}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))
+      ) : (
+        <div className="chips" role="group" aria-labelledby={id}>
+          {opts.map((o) => {
+            const on = selected.includes(o.value);
+            return (
+              <button key={o.value} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggle(o.value)}>
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {custom && (
         <input
           className="input"

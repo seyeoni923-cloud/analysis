@@ -25,6 +25,18 @@ class StoneDB extends Dexie {
           if (!Array.isArray(r.extraPrices)) r.extraPrices = [];
         })
       );
+    // v4: '알래스카타일앤석재/타이거석재' 한 거래처를 두 업체로 분리 (같은 단가 기록 2건)
+    this.version(4)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade(async (tx) => {
+        const t = tx.table('records');
+        const joined = await t.where('vendor').equals('알래스카타일앤석재/타이거석재').toArray();
+        for (const r of joined as StonePriceRecord[]) {
+          await t.update(r.id, { vendor: '알래스카타일앤석재' });
+          const id = r.id === 'seed-045' ? 'seed-046' : `${r.id}-tiger`;
+          if (!(await t.get(id))) await t.add({ ...r, id, vendor: '타이거석재' });
+        }
+      });
   }
 }
 
@@ -32,7 +44,7 @@ export const db = new StoneDB();
 
 const SEEDED_KEY = 'stone-price-table:seeded';
 
-/** 처음 실행 + DB가 비어 있을 때만 기본 데이터 45건 삽입. 사용자가 전체 삭제한 뒤에는 다시 넣지 않음 */
+/** 처음 실행 + DB가 비어 있을 때만 기본 데이터 46건 삽입. 사용자가 전체 삭제한 뒤에는 다시 넣지 않음 */
 export async function seedIfEmpty() {
   try {
     if (localStorage.getItem(SEEDED_KEY)) return;
