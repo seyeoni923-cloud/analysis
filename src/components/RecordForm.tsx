@@ -113,9 +113,9 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
 
   async function save() {
     const errs: Errors = {};
+    if (!d.stoneNumber.trim() && !d.stoneName.trim()) errs.stone = '석번 또는 석종이름 중 하나는 입력하세요.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) errs.date = '견적받은 날짜를 입력하세요.';
     if (!d.vendor.trim()) errs.vendor = '거래처를 선택하거나 입력하세요.';
-    if (!d.stoneNumber.trim() && !d.stoneName.trim()) errs.stone = '석번 또는 석종이름 중 하나는 입력하세요.';
     const prices = parsePriceList(d.price);
     if (prices === null) errs.price = d.price.trim() ? '가격은 숫자로 입력하세요. (예: 27, 45,000, 여러 개는 53 / 64)' : '단가를 입력하세요.';
     setErrors(errs);
@@ -193,6 +193,28 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
               이전 단가 <b>{formatRecordPrice(initial)}</b> ({initial.date}). 새로 받은 견적의 <b>날짜와 단가</b>만 바꿔 저장하면 같은 카드에 최신 단가로 올라가고, 이전 단가는 「단가 흐름」에 남습니다.
             </p>
           )}
+          <div className={'field' + (errors.stone ? ' has-error' : '')} id="f-stone">
+            <div className="two">
+              <div>
+                <label className="field-label" htmlFor="in-no">석번</label>
+                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onChange={(e) => setStone('stoneNumber', e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="in-name">석종이름</label>
+                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onChange={(e) => setStone('stoneName', e.target.value)} />
+              </div>
+            </div>
+            {errors.stone && <div className="field-error">{errors.stone}</div>}
+          </div>
+
+          <ColorField
+            value={d.color}
+            onChange={(v) => {
+              colorTouched.current = true;
+              set('color', v);
+            }}
+          />
+
           <div className={'field' + (errors.date ? ' has-error' : '')} id="f-date">
             <label className="field-label" htmlFor="in-date">견적받은 날짜</label>
             <div className="row">
@@ -217,28 +239,6 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           </div>
 
           <ChipField fieldId="f-vendor" label="거래처" options={[]} groups={vendorGroups} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
-
-          <div className={'field' + (errors.stone ? ' has-error' : '')} id="f-stone">
-            <div className="two">
-              <div>
-                <label className="field-label" htmlFor="in-no">석번</label>
-                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onChange={(e) => setStone('stoneNumber', e.target.value)} />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="in-name">석종이름</label>
-                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onChange={(e) => setStone('stoneName', e.target.value)} />
-              </div>
-            </div>
-            {errors.stone && <div className="field-error">{errors.stone}</div>}
-          </div>
-
-          <ColorField
-            value={d.color}
-            onChange={(v) => {
-              colorTouched.current = true;
-              set('color', v);
-            }}
-          />
 
           <ChipField label="마감" options={allFinishes()} value={d.finish} onChange={(v) => set('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
