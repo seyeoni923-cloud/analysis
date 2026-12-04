@@ -1,5 +1,5 @@
 import type { StonePriceRecord } from '../types';
-import { vendorColor } from '../options';
+import { qtyUnitLabel, vendorColor } from '../options';
 import { formatPrice, formatRecordPrice } from '../utils';
 
 interface Props {
@@ -91,7 +91,7 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
             {r.stoneType && (<><dt>구분</dt><dd>{r.stoneType}</dd></>)}
             {r.color && (<><dt>컬러</dt><dd>{r.color}</dd></>)}
             {r.quotationCompany && (<><dt>견적문의</dt><dd>{r.quotationCompany}</dd></>)}
-            {r.quantity != null && (<><dt>물량</dt><dd>{r.quantity.toLocaleString('ko-KR')} {r.quantityUnit}</dd></>)}
+            {r.quantity != null && (<><dt>물량</dt><dd>{r.quantity.toLocaleString('ko-KR')} {qtyUnitLabel(r.quantityUnit)}</dd></>)}
             {r.memo && (<><dt>메모</dt><dd className="pre">{r.memo}</dd></>)}
           </dl>
 

@@ -39,7 +39,7 @@ export function parseQuantity(input: string): { quantity: number | null; unit: s
   const m = s.replace(/,/g, '').match(/^(\d*\.?\d+)\s*(.*)$/);
   if (!m) return { quantity: null, unit: 'M2' };
   const unit = m[2].trim() || 'M2';
-  return { quantity: Number(m[1]), unit: /^(m2|㎡|헤베)$/i.test(unit) ? 'M2' : unit };
+  return { quantity: Number(m[1]), unit: /^(m2|m²|㎡|헤베)$/i.test(unit) ? 'M2' : /^m$/i.test(unit) ? 'M' : unit };
 }
 
 export function unitSuffix(u: PriceUnit): string {
@@ -54,7 +54,7 @@ export function formatPrice(price: number, currency: Currency, unit?: PriceUnit)
   return unit ? base + unitSuffix(unit) : base;
 }
 
-/** 기록의 모든 단가 표시: "$53 / $64 / $74.5/M2" */
+/** 기록의 모든 단가 표시: "$53 / $64 / $74.5/m²" */
 export function formatRecordPrice(r: Pick<StonePriceRecord, 'price' | 'extraPrices' | 'currency' | 'priceUnit'>): string {
   const all = [r.price, ...(r.extraPrices ?? [])];
   return all.map((p) => formatPrice(p, r.currency)).join(' / ') + unitSuffix(r.priceUnit);
@@ -407,7 +407,7 @@ function normDate(v: string): string | null {
 
 function normUnit(v: string): PriceUnit | null {
   const s = v.trim().replace(/^\//, '').replace(/\s/g, '').toLowerCase();
-  if (!s || /^(m2|㎡|헤베|헤베당|평방미터)$/.test(s)) return 'M2';
+  if (!s || /^(m2|m²|㎡|헤베|헤베당|평방미터)$/.test(s)) return 'M2';
   if (/^(m|미터|미터당)$/.test(s)) return 'M';
   if (/^(개|ea|개당|장)$/.test(s)) return 'EA';
   if (/^(1?파렛트|팔레트|pallet|plt)$/.test(s)) return 'PALLET';
@@ -451,7 +451,7 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
     const currency = normCurrency(get('currency'), rawPrice);
     if (!currency) throw new Error(`${line}행의 통화가 올바르지 않습니다. (USD 또는 KRW)`);
     const priceUnit = normUnit(get('priceUnit'));
-    if (!priceUnit) throw new Error(`${line}행의 가격단위가 올바르지 않습니다. (/M2, /M, /개, /1파렛트)`);
+    if (!priceUnit) throw new Error(`${line}행의 가격단위가 올바르지 않습니다. (/m², /m, /개, /1파렛트)`);
     const qRaw = get('quantity');
     const q = parseQuantity(qRaw + (qRaw && get('quantityUnit') && /^[\d.,\s]+$/.test(qRaw) ? get('quantityUnit') : ''));
     return {

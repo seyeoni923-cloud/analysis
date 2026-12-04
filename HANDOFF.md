@@ -248,6 +248,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - **마감 추가**: 입력 폼 마감 칩 끝 「＋ 마감 추가」(ChipField `onAdd`) → localStorage `stone-price-table:finishes`, JSON 백업 `finishes`, ⚙️ 「내가 추가한 마감」에서 삭제. 마감 필터에도 반영
 - **카드 왼쪽 색 띠 = 거래처 색** (`vendorColor()`, options.ts. 빨강·초록은 ▲▼·최저가와 겹쳐 피함). 카드 첫 줄 거래처 이름도 같은 색, 필터 거래처 칩에 색 점. 석재 컬러는 묶음 제목 앞 동그라미로 표시
 - 마감 이름 띄어쓰기: 「잔다듬 브러쉬」「샌딩 브러쉬」(DB v7에서 기존 「잔다듬브러쉬」「샌딩브러쉬」 변환). 「버너브러쉬」는 그대로
+- 단위 표기는 **m²·m** 로 통일(화면 표시만). 저장값·타입은 그대로 `M2`/`M`(`PRICE_UNITS.suffix`, `qtyUnitLabel()`). CSV 내보내기 가격단위는 「/m²」, 가져오기는 M2·m²·㎡·헤베 모두 인식. 계산기(calc.html)의 ㎡도 m²로 바꿈
 
 ## 8. 배포·전달 방식 (사용자 선호)
 

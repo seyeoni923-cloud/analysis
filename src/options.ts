@@ -40,8 +40,8 @@ export const CURRENCIES: { value: Currency; label: string }[] = [
 ];
 
 export const PRICE_UNITS: { value: PriceUnit; label: string; suffix: string }[] = [
-  { value: 'M2', label: '/M2 (헤베당)', suffix: '/M2' },
-  { value: 'M', label: '/M (미터당)', suffix: '/M' },
+  { value: 'M2', label: '/m² (헤베당)', suffix: '/m²' },
+  { value: 'M', label: '/m (미터당)', suffix: '/m' },
   { value: 'EA', label: '/개 (개당)', suffix: '/개' },
   { value: 'PALLET', label: '/1파렛트', suffix: '/1파렛트' },
 ];
@@ -144,6 +144,11 @@ export function vendorColor(v: string): string {
   let h = 0;
   for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return VENDOR_FALLBACK[h % VENDOR_FALLBACK.length];
+}
+
+/** 물량 단위 표시: 저장값 M2 → m², M → m (저장값은 그대로) */
+export function qtyUnitLabel(u: string): string {
+  return u === 'M2' ? 'm²' : u === 'M' ? 'm' : u;
 }
 
 export function colorHex(color: string): string | null {

@@ -47,7 +47,7 @@ function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
     stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
     price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), quotationCompany: r.quotationCompany,
-    quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit}` : String(r.quantity),
+    quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit === 'M' ? 'm' : r.quantityUnit}` : String(r.quantity),
     memo: r.memo,
   };
 }
@@ -285,7 +285,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
               </div>
               <div>
                 <label className="field-label" htmlFor="in-qty">물량</label>
-                <input id="in-qty" className="input" value={d.quantity} placeholder="숫자만 써도 M2 (예: 1180)" onChange={(e) => set('quantity', e.target.value)} />
+                <input id="in-qty" className="input" value={d.quantity} placeholder="숫자만 써도 m² (예: 1180)" onChange={(e) => set('quantity', e.target.value)} />
               </div>
             </div>
           </div>
