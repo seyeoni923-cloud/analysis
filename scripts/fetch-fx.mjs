@@ -54,6 +54,32 @@ async function fromNaver() {
   };
 }
 
+if (process.env.FX_DEBUG) {
+  const urls = [
+    'https://m.stock.naver.com/front-api/marketIndex/prices?category=exchange&reutersCode=FX_USDKRW&page=1&pageSize=2',
+    'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW',
+    'https://api.stock.naver.com/marketindex/exchange/FX_USDKRW',
+    'https://api.stock.naver.com/marketindex/exchange/FX_USDKRW/prices?page=1&pageSize=2',
+    'https://api.stock.naver.com/marketindex/exchange/FX_USDKRW/bank?bankCode=HNB',
+  ];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { headers: UA });
+      console.log('=== PROBE', r.status, u, (await r.text()).slice(0, 1200).replace(/\s+/g, ' '));
+    } catch (e) {
+      console.log('=== PROBE ERR', u, e.message);
+    }
+  }
+  try {
+    const r = await fetch('https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW', { headers: UA });
+    const h = await r.text();
+    const found = [...new Set(h.match(/https?:\/\/[a-z.]*(?:api|front-api)[^"'\s<>]*/g) ?? [])].slice(0, 30);
+    console.log('=== API URLS IN PAGE', found.join(' | '));
+    const scripts = [...new Set(h.match(/src="([^"]+\.js)"/g) ?? [])].slice(0, 40);
+    console.log('=== SCRIPTS', scripts.join(' | '));
+  } catch (e) {}
+}
+
 let fx = null;
 const errors = [];
 for (const f of [fromDunamu, fromNaver]) {
