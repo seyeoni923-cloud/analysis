@@ -382,7 +382,72 @@
       </div>
       <div class="field">
         <label>환율 (KRW/USD)</label>
-        <input type="number" id="exchange" value="1350" min="1" oninput="calc()">
+        <div class="fx-row">
+          <input type="number" id="exchange" value="1350" min="1" oninput="calc()">
+          <div id="fx-live" class="fx-live" aria-live="polite">
+            <span class="fx-text">실시간 환율 불러오는 중…</span>
+          </div>
+        </div>
+        <script>
+          // 실시간 「송금 보낼 때」 환율 (하나은행 고시, 두나무 공개 시세). 실패하면 일반 기준환율(참고)로 대체
+          (function () {
+            var box = document.getElementById('fx-live');
+            var inp = document.getElementById('exchange');
+            var last = null;
+            function fmt(n) { return Number(n).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+            function get(url) {
+              var ctl = window.AbortController ? new AbortController() : null;
+              var t = setTimeout(function () { ctl && ctl.abort(); }, 7000);
+              return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+                .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error(r.status); return r.json(); });
+            }
+            function remit() {
+              return get('https://quotation-api-cdn.dunamu.com/v1/forex/recent?codes=FRX.KRWUSD').then(function (j) {
+                var d = Array.isArray(j) ? j[0] : null;
+                if (!d || !(d.ttSellingPrice > 0)) throw new Error('no data');
+                return { rate: d.ttSellingPrice, base: d.basePrice, label: '송금 보낼 때', src: (d.provider || '은행') + ' ' + String(d.time || '').slice(0, 5), remit: true };
+              });
+            }
+            function basic() {
+              return get('https://open.er-api.com/v6/latest/USD').then(function (j) {
+                var k = j && j.rates && j.rates.KRW;
+                if (!(k > 0)) throw new Error('no data');
+                var dt = new Date((j.time_last_update_unix || 0) * 1000);
+                return { rate: k, label: '기준환율(참고)', src: (dt.getMonth() + 1) + '/' + dt.getDate() + ' 기준', remit: false };
+              });
+            }
+            function render(state) {
+              if (state === 'loading') { box.innerHTML = '<span class="fx-text">실시간 환율 불러오는 중…</span>'; return; }
+              if (state === 'error') {
+                box.innerHTML = '<span class="fx-text muted">실시간 환율을 못 불러왔어요 (인터넷 확인)</span><button type="button" class="fx-btn" data-act="reload">↻</button>';
+                return;
+              }
+              var r = last;
+              var same = Math.abs(Number(inp.value) - Math.round(r.rate * 100) / 100) < 0.005;
+              box.innerHTML =
+                '<span class="fx-text"><b class="fx-label' + (r.remit ? '' : ' ref') + '">' + r.label + '</b> <b class="fx-rate">' + fmt(r.rate) + '원</b>' +
+                '<small> · ' + r.src + (r.remit && r.base ? ' · 기준 ' + fmt(r.base) : '') + (r.remit ? '' : ' · 송금환율을 못 불러와 대신 표시') + '</small></span>' +
+                '<button type="button" class="fx-btn apply" data-act="apply"' + (same ? ' disabled' : '') + '>' + (same ? '적용됨' : '적용') + '</button>' +
+                '<button type="button" class="fx-btn" data-act="reload" aria-label="새로고침">↻</button>';
+            }
+            function load() {
+              render('loading');
+              remit().catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
+            }
+            box.addEventListener('click', function (e) {
+              var b = e.target.closest('button'); if (!b) return;
+              if (b.dataset.act === 'reload') load();
+              if (b.dataset.act === 'apply' && last) {
+                inp.value = (Math.round(last.rate * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
+                inp.dispatchEvent(new Event('input', { bubbles: true }));
+                render();
+              }
+            });
+            inp.addEventListener('input', function () { if (last) render(); });
+            document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+            load();
+          })();
+        </script>
       </div>
       <div class="field">
         <label>밀도 (kg/m³)</label>
@@ -2318,6 +2383,18 @@ document.addEventListener('keydown', e => {
   html, body { max-width: 100%; overflow-x: hidden; }
   /* 그리드 칸이 안쪽 표(항목 목록 min-width 600px) 때문에 넓어지지 않게 */
   .grid > *, .card, .field { min-width: 0; }
+  .fx-row { display: flex; flex-direction: column; gap: 6px; }
+  .fx-live { display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: #eef4ff; border: 1px solid #c7d7f5; border-radius: 6px; font-size: 13px; color: #1e3a8a; min-height: 36px; }
+  .fx-live .fx-text { flex: 1; min-width: 0; line-height: 1.4; }
+  .fx-live .fx-text.muted { color: #6b7280; }
+  .fx-live .fx-label { font-size: 11px; font-weight: 700; color: #2563eb; }
+  .fx-live .fx-label.ref { color: #92400e; }
+  .fx-live .fx-rate { font-family: 'DM Mono', monospace; font-size: 15px; }
+  .fx-live small { color: #6b7280; font-size: 11px; }
+  .fx-btn { flex: none; border: 1px solid #2563eb; background: #fff; color: #2563eb; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: 'Noto Sans KR', sans-serif; }
+  .fx-btn.apply { background: #2563eb; color: #fff; }
+  .fx-btn[data-act=reload] { font-size: 17px; line-height: 1; padding: 4px 9px; font-family: system-ui, sans-serif; }
+  .fx-btn:disabled { background: #e5e7eb; border-color: #e5e7eb; color: #6b7280; }
   .thick-row { display: flex; gap: 8px; }
   .thick-row select { flex: 1 1 0; min-width: 0; }
   .thick-row input { flex: 1 1 0; min-width: 0; }
