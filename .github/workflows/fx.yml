@@ -38,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # 받아온 시각만 바뀐 경우는 저장 안 함 (환율·고시 시각이 같으면 건너뜀)
-          if git ls-files --error-unmatch fx.json >/dev/null 2>&1 && ! git diff -U0 -- fx.json | grep -qE '^[-+] +"(rate|base|quotedAt)"'; then
+          if git ls-files --error-unmatch fx.json >/dev/null 2>&1 && ! git diff -U0 -- fx.json | grep -qE '^[-+] +"(rate|base)"'; then
             echo "변동 없음"; exit 0
           fi
           git config user.name "github-actions[bot]"
