@@ -49,6 +49,18 @@ class StoneDB extends Dexie {
             if (m) r.width = m[1] + 'W';
           }),
       );
+    // v6: 폭 표기 「800W」 → 「W800」
+    this.version(6)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx
+          .table('records')
+          .toCollection()
+          .modify((r: StonePriceRecord) => {
+            const m = (r.width ?? '').trim().match(/^(\d+)\s*(?:폭|[wW])$/);
+            if (m) r.width = 'W' + m[1];
+          }),
+      );
   }
 }
 

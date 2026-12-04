@@ -67,9 +67,9 @@ export function normalizeThickness(v: string): string {
 }
 export function normalizeWidth(v: string): string {
   const s = v.trim();
-  // 폭 표기는 W로 통일: "800" / "800폭" / "800w" → "800W"
-  const m = s.match(/^(\d+)\s*(폭|w|W)?$/);
-  return m ? m[1] + 'W' : s;
+  // 폭 표기는 W 앞에 숫자로 통일: "800" / "800폭" / "800W" / "w800" → "W800"
+  const m = s.match(/^(?:[wW]\s*)?(\d+)\s*(?:폭|[wW])?$/);
+  return m ? 'W' + m[1] : s;
 }
 
 export function splitFinish(f: string): string[] {
