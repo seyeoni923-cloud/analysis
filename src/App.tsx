@@ -9,6 +9,7 @@ import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
 import PricePickSheet, { buyUrl, canBuy } from './components/BuySheet';
 import { DialogHost, alertDialog, confirmDialog } from './components/Dialog';
+import PasteAssistant from './components/PasteAssistant';
 
 type FormState = { mode: 'new' | 'edit' | 'copy' | 'update'; record: StonePriceRecord | null } | null;
 
@@ -86,6 +87,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [buying, setBuying] = useState<StonePriceRecord | null>(null);
   const [toastMsg, setToastMsg] = useState('');
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [sort, setSort] = useState(loadSort);
   const [lastBackup, setLastBackupState] = useState(getLastBackup);
   const [backupDismissed, setBackupDismissed] = useState(false);
@@ -206,6 +208,10 @@ export default function App() {
             />
           ))}
         </div>
+
+        <button type="button" className="paste-entry" onClick={() => setPasteOpen(true)}>
+          💬 카톡·위챗 대화 붙여넣어 단가 추가
+        </button>
 
         <div className="search-row">
           <label className="search">
@@ -377,6 +383,16 @@ export default function App() {
             // 단가 업데이트·수정 후에도 그 카드를 펼친 채로 (최신 기록 id로)
             if (form.mode === 'update') setOpenId(id);
             setForm(null);
+            toast(msg);
+          }}
+        />
+      )}
+      {pasteOpen && (
+        <PasteAssistant
+          records={all}
+          onClose={() => setPasteOpen(false)}
+          onSaved={(msg) => {
+            setPasteOpen(false);
             toast(msg);
           }}
         />

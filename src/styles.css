@@ -287,3 +287,58 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .stone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); margin-right: 7px; vertical-align: 1px; }
 .inline-add { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 .inline-add .input { flex: 1; min-width: 0; }
+
+/* ── 대화 붙여넣기로 단가 추가 ── */
+.paste-entry { width: 100%; margin-top: 8px; min-height: 42px; border: 1px dashed #93b4ff; background: var(--blue-soft); color: var(--blue); border-radius: 12px; font-size: 14px; font-weight: 700; }
+.pa-sub { font-size: 12px; color: var(--sub); }
+.pa-raw { min-height: 200px !important; font-size: 15px; }
+.pa-actions { margin-top: 10px; }
+.pa-head { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pa-hfield { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: #374151; min-width: 0; }
+.pa-hfield em { font-style: normal; color: #b45309; }
+.pa-hfield .input { min-height: 40px; padding: 8px 10px; }
+.pa-miss { background: #fffbeb !important; border-color: #fcd34d !important; }
+.pa-hint { font-size: 12px; color: var(--sub); margin: 8px 0 10px; }
+.pa-row { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; background: #fff; transition: background 0.4s, border-color 0.4s; scroll-margin: 12px; }
+.pa-row.changed { border-color: #93b4ff; box-shadow: 0 0 0 2px #dbe7ff; }
+.pa-row.off { opacity: 0.5; background: #f9fafb; }
+.pa-top { display: flex; gap: 10px; align-items: flex-start; }
+.pa-check { display: flex; align-items: center; gap: 6px; flex: none; padding-top: 2px; }
+.pa-check input { width: 22px; height: 22px; accent-color: var(--blue); }
+.pa-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #111827; color: #fff; font-size: 12px; font-weight: 800; }
+.pa-main { flex: 1; min-width: 0; }
+.pa-stone { font-size: 16px; font-weight: 800; word-break: keep-all; }
+.pa-stone.miss { color: #b45309; }
+.pa-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.pa-tag { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #f3f4f6; color: #374151; }
+.pa-tag.miss { background: #fffbeb; color: #b45309; border: 1px dashed #fcd34d; }
+.pa-tag.new, .pa-stone.new { background: #dbeafe; color: #1d4ed8; border-radius: 6px; }
+.pa-price { flex: none; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; max-width: 42%; }
+.pa-price b { font-size: 17px; font-weight: 800; word-break: break-all; }
+.pa-price span { font-size: 11px; color: var(--sub); }
+.pa-price.new b { color: #1d4ed8; }
+.pa-prev { color: var(--muted) !important; }
+.pa-notes { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: #92400e; }
+.pa-warn { color: var(--red); font-weight: 700; }
+.pa-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+.pa-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-editbtn { flex: none; border: 1px solid var(--line-strong); background: #fff; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; color: #374151; }
+.pa-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.pa-edit label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: #374151; min-width: 0; }
+.pa-edit .input { min-height: 38px; padding: 6px 10px; }
+.pa-logbtn { display: block; margin: 6px auto 0; border: 0; background: none; color: var(--sub); font-size: 13px; font-weight: 600; padding: 8px; }
+.pa-log { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.pa-msg { max-width: 85%; padding: 8px 11px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-line; word-break: keep-all; }
+.pa-msg.app { align-self: flex-start; background: #f3f4f6; border-top-left-radius: 4px; }
+.pa-msg.me { align-self: flex-end; background: var(--blue); color: #fff; border-top-right-radius: 4px; }
+.pa-orig { font-size: 12px; color: var(--sub); margin-top: 6px; }
+.pa-orig pre { white-space: pre-wrap; word-break: break-all; font-family: inherit; background: #f9fafb; border-radius: 8px; padding: 8px; }
+.pa-ask { flex: none; border-top: 1px solid var(--line); background: #f9fafb; padding: 8px 12px 6px; display: flex; flex-direction: column; gap: 6px; }
+.pa-bubble { max-height: 26vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; font-size: 13px; line-height: 1.45; white-space: pre-line; word-break: keep-all; }
+.pa-last { color: #374151; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px dashed var(--line); }
+.pa-q { font-weight: 700; color: var(--blue); }
+.pa-q.done { color: #047857; font-weight: 600; }
+.pa-chips { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.pa-chips .chip { min-height: 32px; }
+.pa-input .input { min-height: 42px; }
+.pa-input .btn-primary { flex: none; }
