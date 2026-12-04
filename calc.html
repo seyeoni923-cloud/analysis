@@ -377,7 +377,7 @@
           </select>
           <input type="number" id="price" value="29.1" step="0.01" min="0" style="flex:1;" oninput="updatePriceHint(); calc()">
         </div>
-        <div class="price-hint" id="price-hint" style="display:none;">= 헤베당 <span id="price-hint-val">—</span> USD/㎡</div>
+        <div class="price-hint" id="price-hint" style="display:none;">= 헤베당 <span id="price-hint-val">—</span> USD/m²</div>
         <div class="price-hint" id="price-hint-hebe" style="display:none;">= 미터당 <span id="price-hint-hebe-val">—</span> USD/m</div>
       </div>
       <div class="field">
@@ -389,7 +389,7 @@
           </div>
         </div>
         <script>
-          // 실시간 「송금 보낼 때」 환율 (하나은행 고시, 두나무 공개 시세). 실패하면 일반 기준환율(참고)로 대체
+          // 「송금 보낼 때」 환율: 사이트의 fx.json(1시간마다 하나은행 고시값 저장). 없거나 3일 넘게 멈췄으면 일반 기준환율(참고)로 대체
           (function () {
             var box = document.getElementById('fx-live');
             var inp = document.getElementById('exchange');
@@ -400,6 +400,22 @@
               var t = setTimeout(function () { ctl && ctl.abort(); }, 7000);
               return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
                 .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error(r.status); return r.json(); });
+            }
+            function hm(iso) {
+              var d = new Date(iso); if (isNaN(d)) return '';
+              var k = new Date(d.getTime() + 9 * 3600e3); // 한국 시각
+              var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+              return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + p2(k.getUTCHours()) + ':' + p2(k.getUTCMinutes());
+            }
+            // 1) 사이트에 1시간마다 저장되는 은행 고시값 (GitHub Actions: .github/workflows/fx.yml)
+            function saved() {
+              return get('./fx.json?t=' + Date.now()).then(function (d) {
+                if (!(d && d.rate > 0)) throw new Error('no data');
+                var at = d.quotedAt || d.fetchedAt;
+                var ageH = (Date.now() - new Date(d.fetchedAt || at).getTime()) / 3600e3;
+                if (!(ageH < 72)) throw new Error('stale'); // 3일 넘게 갱신이 멈췄으면 쓰지 않음
+                return { rate: d.rate, base: d.base, label: '송금 보낼 때', src: (d.provider || '은행') + ' ' + hm(at) + ' 고시', remit: true, old: ageH > 3 };
+              });
             }
             function remit() {
               return get('https://quotation-api-cdn.dunamu.com/v1/forex/recent?codes=FRX.KRWUSD').then(function (j) {
@@ -426,13 +442,13 @@
               var same = Math.abs(Number(inp.value) - Math.round(r.rate * 100) / 100) < 0.005;
               box.innerHTML =
                 '<span class="fx-text"><b class="fx-label' + (r.remit ? '' : ' ref') + '">' + r.label + '</b> <b class="fx-rate">' + fmt(r.rate) + '원</b>' +
-                '<small> · ' + r.src + (r.remit && r.base ? ' · 기준 ' + fmt(r.base) : '') + (r.remit ? '' : ' · 송금환율을 못 불러와 대신 표시') + '</small></span>' +
+                '<small> · ' + r.src + (r.remit && r.base ? ' · 기준 ' + fmt(r.base) : '') + (r.remit ? '' : ' · 송금환율을 못 불러와 대신 표시') + (r.old ? ' · 갱신이 몇 시간 늦어짐' : '') + '</small></span>' +
                 '<button type="button" class="fx-btn apply" data-act="apply"' + (same ? ' disabled' : '') + '>' + (same ? '적용됨' : '적용') + '</button>' +
                 '<button type="button" class="fx-btn" data-act="reload" aria-label="새로고침">↻</button>';
             }
             function load() {
               render('loading');
-              remit().catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
+              saved().catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
             }
             box.addEventListener('click', function (e) {
               var b = e.target.closest('button'); if (!b) return;
@@ -478,7 +494,7 @@
     <div class="field" style="margin-top:10px;">
       <label>수량 입력 방식</label>
       <div class="radio-group">
-        <div class="radio-btn active" id="btn-hebe" onclick="setUnitType('hebe')">헤베 (㎡)</div>
+        <div class="radio-btn active" id="btn-hebe" onclick="setUnitType('hebe')">헤베 (m²)</div>
         <div class="radio-btn" id="btn-dims" onclick="setUnitType('dims')">폭 × 길이 × 개수</div>
         <div class="radio-btn" id="btn-each" onclick="setUnitType('each')">개당</div>
         <div class="radio-btn" id="btn-bound" onclick="setUnitType('bound')">경계석</div>
@@ -487,7 +503,7 @@
     <div id="field-hebe">
       <div class="subfields visible" style="display:flex;">
         <div class="subfield field">
-          <label>구매 수량 (㎡)</label>
+          <label>구매 수량 (m²)</label>
           <input type="number" id="qty_sqm" value="100" min="0" oninput="calc()">
         </div>
         <div class="subfield field">
@@ -617,7 +633,7 @@
             <th style="padding:6px 8px;text-align:left;">석재명</th>
             <th style="padding:6px 8px;text-align:left;">규격</th>
             <th style="padding:6px 8px;text-align:right;">수량</th>
-            <th style="padding:6px 8px;text-align:right;">헤베(㎡)</th>
+            <th style="padding:6px 8px;text-align:right;">헤베(m²)</th>
             <th style="padding:6px 8px;text-align:right;">무게(kg)</th>
             <th style="padding:6px 8px;text-align:right;">단가(USD)</th>
             <th style="padding:6px 8px;text-align:right;">석재비(USD)</th>
@@ -802,7 +818,7 @@
             <span class="ul-cost"><span id="r_per_hebe_cost">—</span></span>
             <span class="ul-arrow">→</span>
             <span class="ul-charge"><span id="r_per_hebe_charge">—</span></span>
-            <span class="ul-unit">원 / ㎡</span>
+            <span class="ul-unit">원 / m²</span>
           </div>
           <div class="unit-line" id="custom-per-m-box" style="display:none;">
             <span class="ul-label">미터당</span>
@@ -849,7 +865,7 @@
       <div class="col-body">
 
         <!-- 풀적재 수량 정보 -->
-        <div class="compare-info-row"><span class="ck">풀적재 수량</span><span class="cv"><span id="fc_sqm">—</span> ㎡</span></div>
+        <div class="compare-info-row"><span class="ck">풀적재 수량</span><span class="cv"><span id="fc_sqm">—</span> m²</span></div>
         <div class="compare-info-row"><span class="ck">헤베당 원가 절감</span><span class="cv" id="fc_hebe_diff" style="font-weight:700;">—</span></div>
         <div class="compare-info-row"><span class="ck">석재비 (USD)</span><span class="cv">$ <span id="fc_stone_usd">—</span></span></div>
 
@@ -1033,7 +1049,7 @@
       item.thick = v('thickness');
       item.w = v('width_mm_hebe');
       item.pieces = null;
-      item.specText = `헤베 ${item.sqm}㎡ × ${item.thick}T`;
+      item.specText = `헤베 ${item.sqm}m² × ${item.thick}T`;
       item.weight = item.sqm * (item.thick/1000) * getDensity();
     } else if (mode === 'dims') {
       item.w = v('width_mm');
@@ -1160,7 +1176,7 @@
       totalSqm += it.sqm;
       totalWt += it.weight;
       totalCost += cost;
-      const unitLabel = it.priceUnit === 'each' ? '/개' : it.priceUnit === 'meter' ? '/m' : '/㎡';
+      const unitLabel = it.priceUnit === 'each' ? '/개' : it.priceUnit === 'meter' ? '/m' : '/m²';
       return `<tr style="border-bottom:1px solid var(--border);">
         <td style="padding:6px 8px;text-align:center;color:var(--text-muted);">${i+1}</td>
         <td style="padding:6px 8px;"><input type="text" value="${esc(it.name || '')}" placeholder="(이름없음)" onchange="updateItemField(${it.id}, 'name', this.value)" style="width:100px;font-family:'Noto Sans KR',sans-serif;font-size:11px;padding:3px 5px;border:1px solid var(--border);border-radius:3px;background:transparent;"></td>
@@ -1171,7 +1187,7 @@
         <td style="padding:6px 8px;text-align:right;white-space:nowrap;">
           <input type="number" value="${it.unitUsd}" step="0.01" min="0" onchange="updateItemField(${it.id}, 'unitUsd', this.value)" style="width:64px;font-family:'DM Mono',monospace;font-size:11px;text-align:right;padding:2px 4px;">
           <select onchange="updateItemField(${it.id}, 'priceUnit', this.value)" style="font-size:10px;padding:2px 3px;border:1px solid var(--border);border-radius:3px;background:transparent;font-family:'Noto Sans KR',sans-serif;color:var(--text-muted);">
-            <option value="sqm" ${it.priceUnit === 'sqm' ? 'selected' : ''}>/㎡</option>
+            <option value="sqm" ${it.priceUnit === 'sqm' ? 'selected' : ''}>/m²</option>
             <option value="meter" ${it.priceUnit === 'meter' ? 'selected' : ''}>/m</option>
             <option value="each" ${it.priceUnit === 'each' ? 'selected' : ''}>/개</option>
           </select>
@@ -1279,7 +1295,7 @@
       const itemTotalCost = stoneKrw + commonShare;
       const revenue = _mGlobal < 1 ? itemTotalCost / (1 - _mGlobal) : 0;
       const unitRevenue = it.pieces ? revenue / it.pieces : (it.sqm > 0 ? revenue / it.sqm : 0);
-      const unitLabel = it.pieces ? '원/개' : '원/㎡';
+      const unitLabel = it.pieces ? '원/개' : '원/m²';
       tStone += stoneUsd;
       tCommon += commonShare;
       tCost += itemTotalCost;
@@ -1308,7 +1324,7 @@
     const avgMarginPct = tCost > 0 ? (totalMarginKrw / tCost * 100) : 0;
     document.getElementById('multi-summary').innerHTML =
       `<div><b>${modeDesc}</b></div>` +
-      `<div>총 무게 <b>${(totalWtKg/1000).toFixed(2)}톤</b> · 총 헤베 <b>${totalSqm.toFixed(3)}㎡</b> · 환율 <b>${fxKrw.toLocaleString('ko-KR')}원/$</b></div>` +
+      `<div>총 무게 <b>${(totalWtKg/1000).toFixed(2)}톤</b> · 총 헤베 <b>${totalSqm.toFixed(3)}m²</b> · 환율 <b>${fxKrw.toLocaleString('ko-KR')}원/$</b></div>` +
       `<div>총 원가 <b>₩${Math.round(tCost).toLocaleString('ko-KR')}</b> → 총 판매가 <b style="color:var(--green);">₩${Math.round(tRev).toLocaleString('ko-KR')}</b> · 마진 <b>₩${Math.round(totalMarginKrw).toLocaleString('ko-KR')}</b> (평균 ${avgMarginPct.toFixed(1)}%)</div>`;
   }
 
@@ -1552,7 +1568,7 @@
       // 미터당 단가 → 헤베당 환산 힌트
       if (width_m > 0 && price_usd > 0) {
         const perSqm = price_usd / width_m;
-        hintHebe.innerHTML = '= 헤베당 <span>' + perSqm.toFixed(2) + '</span> USD/㎡';
+        hintHebe.innerHTML = '= 헤베당 <span>' + perSqm.toFixed(2) + '</span> USD/m²';
         hintHebe.style.display = '';
       }
     } else if (pUnit === 'each') {
@@ -1563,7 +1579,7 @@
       const sqm_each = width_m * lm;
       if (sqm_each > 0 && price_usd > 0) {
         const perSqm = price_usd / sqm_each;
-        hintHebe.innerHTML = '= 헤베당 <span>' + perSqm.toFixed(2) + '</span> USD/㎡';
+        hintHebe.innerHTML = '= 헤베당 <span>' + perSqm.toFixed(2) + '</span> USD/m²';
         hintHebe.style.display = '';
       }
     }
@@ -1704,7 +1720,7 @@
 
     if (unitType === 'hebe') {
       quantity_sqm   = v('qty_sqm');
-      qtyText        = quantity_sqm.toLocaleString('ko-KR') + ' ㎡';
+      qtyText        = quantity_sqm.toLocaleString('ko-KR') + ' m²';
       const width_m_hebe = getWidthM();
       if (width_m_hebe > 0 && quantity_sqm > 0) {
         meterDivisor = quantity_sqm / width_m_hebe;
@@ -1718,7 +1734,7 @@
       pieceDivisor   = pieces;
       if (width_m > 0) meterDivisor = length_m * pieces;
       qtyText        = pieces.toLocaleString('ko-KR') + ' 개'
-                     + ' (' + quantity_sqm.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' ㎡)';
+                     + ' (' + quantity_sqm.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' m²)';
     } else if (unitType === 'bound') {
       // 경계석: 직선/곡선 공통 처리, 두 두께 평균
       const width_m  = v('bound_width_mm') / 1000;
@@ -1744,7 +1760,7 @@
       thickness_m = avg_th_m;
       qtyText = pieces.toLocaleString('ko-KR') + ' 개 (' + shapeLabel
               + ', 평균두께 ' + (avg_th_m * 1000).toFixed(1) + 'mm, '
-              + quantity_sqm.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' ㎡)';
+              + quantity_sqm.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' m²)';
     } else {
       const width_m  = v('width_mm')  / 1000;
       const length_m = v('length_mm') / 1000;
@@ -1754,7 +1770,7 @@
       meterDivisor   = total_m;
       pieceDivisor   = pieces;
       qtyText        = total_m.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' m'
-                     + ' (' + quantity_sqm.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' ㎡)';
+                     + ' (' + quantity_sqm.toLocaleString('ko-KR', {maximumFractionDigits: 3}) + ' m²)';
     }
     // 단가 드롭다운에 따라 석재비 계산
     stone_cost_usd = getStoneCostUSD(price_usd, quantity_sqm, unitType);
@@ -1912,8 +1928,8 @@
     // 수량 표시: 여유/초과 여부 포함
     const extra_sqm = fc_sqm - qty_sqm;
     const cntLabel  = isAtLimit
-      ? ` (최대 ${Math.round(fc_sqm_per)}㎡/컨, 무게한계)`
-      : ` (최대 ${Math.round(fc_sqm_per)}㎡/컨, +${Math.round(extra_sqm)}㎡ 여유)`;
+      ? ` (최대 ${Math.round(fc_sqm_per)}m²/컨, 무게한계)`
+      : ` (최대 ${Math.round(fc_sqm_per)}m²/컨, +${Math.round(extra_sqm)}m² 여유)`;
     el('fc_sqm').textContent             = Math.round(fc_sqm).toLocaleString('ko-KR') + cntLabel;
     el('fc_stone_usd').textContent       = Math.round(fc_stone_usd).toLocaleString('ko-KR');
     el('fc_total_krw').textContent       = Math.round(fc_total).toLocaleString('ko-KR');
@@ -2213,7 +2229,7 @@ function updatePrintLayout() {
   let specInfo = [];
   if (unitType === 'hebe') {
     specInfo = [
-      ['구매 수량', val('qty_sqm').toLocaleString('ko-KR') + ' ㎡'],
+      ['구매 수량', val('qty_sqm').toLocaleString('ko-KR') + ' m²'],
       ['두께', val('thickness') + ' mm'],
       ['폭 (단위 환산용)', val('width_mm_hebe') + ' mm']
     ];
@@ -2221,13 +2237,13 @@ function updatePrintLayout() {
     specInfo = [
       ['규격', val('width_mm') + ' × ' + val('length_mm') + ' × ' + val('thickness') + 'T mm'],
       ['수량', val('pieces').toLocaleString('ko-KR') + ' 개'],
-      ['총 헤베', (val('width_mm')*val('length_mm')*val('pieces')/1000000).toFixed(3) + ' ㎡']
+      ['총 헤베', (val('width_mm')*val('length_mm')*val('pieces')/1000000).toFixed(3) + ' m²']
     ];
   } else if (unitType === 'each') {
     specInfo = [
       ['규격 (개당)', val('each_width_mm') + ' × ' + val('each_length_mm') + ' × ' + val('thickness') + 'T mm'],
       ['수량', val('each_pieces').toLocaleString('ko-KR') + ' 개'],
-      ['총 헤베', (val('each_width_mm')*val('each_length_mm')*val('each_pieces')/1000000).toFixed(3) + ' ㎡']
+      ['총 헤베', (val('each_width_mm')*val('each_length_mm')*val('each_pieces')/1000000).toFixed(3) + ' m²']
     ];
   } else if (unitType === 'bound') {
     const shape = document.getElementById('bound_shape').value;
@@ -2262,7 +2278,7 @@ function updatePrintLayout() {
 
   // 표시 단위 박스 개수에 따라 grid 컬럼 조정
   const unitBoxes = [];
-  if (showHebe) unitBoxes.push({label:'헤베당', cost:perHebeCost, chg:perHebeChg, unit:'원/㎡'});
+  if (showHebe) unitBoxes.push({label:'헤베당', cost:perHebeCost, chg:perHebeChg, unit:'원/m²'});
   if (showM && perMCost !== '—')    unitBoxes.push({label:'미터당', cost:perMCost, chg:perMChg, unit:'원/m'});
   if (showEach && perEachCost !== '—') unitBoxes.push({label:'개당', cost:perEachCost, chg:perEachChg, unit:'원/개'});
   const cols = Math.max(1, unitBoxes.length);
@@ -2530,10 +2546,10 @@ document.addEventListener('keydown', e => {
     restoring = false;
     save();
 
-    var unitTxt = { hebe: '/M2', meter: '/M', each: '/개' }[p.priceUnit] || '';
+    var unitTxt = { hebe: '/m²', meter: '/m', each: '/개' }[p.priceUnit] || '';
     var ask = p.priceUnit === 'each' ? '「개수」에 구매 수량을 입력하세요.'
-      : p.priceUnit === 'meter' ? '「구매 수량 (㎡)」에 헤베로 입력하세요. (미터 × 폭 m)'
-      : '「구매 수량 (㎡)」에 구매 수량을 입력하세요.';
+      : p.priceUnit === 'meter' ? '「구매 수량 (m²)」에 헤베로 입력하세요. (미터 × 폭 m)'
+      : '「구매 수량 (m²)」에 구매 수량을 입력하세요.';
     var more = items.length ? ' 다른 석재를 더 담으려면 「＋ 항목 목록에 추가」 또는 위 「단가표」를 누르세요.' : ' 석재를 여러 개 계산하려면 「＋ 항목 목록에 추가」 후 위 「단가표」에서 다음 석재를 고르세요.';
     info.innerHTML = '<div class="ft-row"><span>단가표에서 가져옴 · <b>' + esc2(p.name) + '</b></span><button type="button" id="ft-reset">새 계산</button></div>' +
       esc2([p.spec, p.route].filter(Boolean).join(' · ')) + (p.spec || p.route ? ' · ' : '') +
