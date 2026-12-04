@@ -24,6 +24,13 @@ async function fromNaver() {
   const r = await fetch('https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW', { headers: UA });
   if (!r.ok) throw new Error('naver HTTP ' + r.status);
   const html = new TextDecoder('euc-kr').decode(await r.arrayBuffer());
+  if (process.env.FX_DEBUG) {
+    for (const k of ['송금', 'no_today', 'tbl_calculator', '하나', '기준']) {
+      const i = html.indexOf(k);
+      console.log(`--- ${k} @${i}:`, i < 0 ? '(없음)' : html.slice(Math.max(0, i - 200), i + 500).replace(/\s+/g, ' '));
+    }
+    console.log('--- length', html.length, html.slice(0, 300).replace(/\s+/g, ' '));
+  }
   const num = (label) => {
     const m = html.match(new RegExp(label + '[\\s\\S]{0,200}?<td[^>]*>\\s*([\\d,]+\\.\\d+)'));
     return m ? Number(m[1].replace(/,/g, '')) : null;
