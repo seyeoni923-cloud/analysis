@@ -411,7 +411,13 @@ function RowCard({
           <div className={'pa-stone' + ch('stone') + (stone ? '' : ' miss')}>{stone || '석재 ?'}</div>
           <div className="pa-tags">
             {tag('thickness', '두께')}
-            {tag('finish', '마감')}
+            {r.finish
+              ? r.finish.split('/').filter(Boolean).map((f) => (
+                  <span key={'f-' + f} className={'pa-tag' + ch('finish')}>
+                    {f}
+                  </span>
+                ))
+              : tag('finish', '마감')}
             {r.width && tag('width', 'W')}
             {tag('workLocation', '작업지')}
             {(r.currency === 'USD' || r.route) && tag('route', '경로')}

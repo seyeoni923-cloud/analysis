@@ -1,6 +1,6 @@
 import type { StonePriceRecord } from '../types';
 import { qtyUnitLabel, vendorColor } from '../options';
-import { formatPrice, formatRecordAmount, unitCaption } from '../utils';
+import { formatPrice, formatRecordAmount, splitFinish, unitCaption } from '../utils';
 
 interface Props {
   r: StonePriceRecord; // 이 흐름의 최신 기록
@@ -53,7 +53,9 @@ function Spark({ list }: { list: StonePriceRecord[] }) {
 export default function RecordCard({ r, history, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
   const strip = vendorColor(r.vendor); // 왼쪽 색 띠 = 거래처 색
   const sub = [r.workLocation, r.route].filter(Boolean).join(' · ');
-  const spec = [[r.finish, r.thickness].filter(Boolean).join(' '), r.width].filter(Boolean).join(' · ') || '규격 미입력';
+  // 마감은 하나씩 작은 태그로, 두께·W는 글자로
+  const finishes = splitFinish(r.finish);
+  const specRest = [r.thickness, r.width].filter(Boolean).join(' · ');
   const prev = history[1];
 
   return (
@@ -71,7 +73,14 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
         </button>
       </div>
       <div className="pcard-main" onClick={onToggle}>
-        <div className="pcard-spec">{spec}</div>
+        <div className="pcard-spec">
+          {finishes.map((f) => (
+            <span key={f} className="fin-tag">
+              {f}
+            </span>
+          ))}
+          {specRest || (!finishes.length && '규격 미입력')}
+        </div>
         <div className="pcard-amount">
           <div className="pcard-price">{formatRecordAmount(r)}</div>
           <div className="pcard-unit">{unitCaption(r.priceUnit)}</div>
