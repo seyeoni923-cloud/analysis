@@ -262,7 +262,7 @@ export function toCSV(records: StonePriceRecord[]): string {
 /** 파일 바이트 → 문자열. UTF-8로 깨지면 엑셀 기본 CSV(CP949/EUC-KR)로 다시 읽음 */
 export function decodeText(buf: ArrayBuffer): string {
   const utf8 = new TextDecoder('utf-8').decode(buf);
-  if (!utf8.includes('\uFFFD')) return utf8.replace(/^\uFEFF/, '');
+  if (!/\uFFFD/.test(utf8)) return utf8.replace(/^\uFEFF/, '');
   try {
     return new TextDecoder('euc-kr').decode(buf).replace(/^\uFEFF/, '');
   } catch {
