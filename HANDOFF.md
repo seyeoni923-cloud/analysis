@@ -53,7 +53,7 @@ vite.config.ts           base './', react(), viteSingleFile()
 public/
   manifest.webmanifest   name, standalone, theme #2563eb, 아이콘
   sw.js                  CACHE='stone-price-table-v1'. 화면 network-first, 나머지 cache-first
-  icon-192.png / icon-512.png / apple-touch-icon.png   (파란 바탕 석판 3장, PIL로 생성)
+  icon-192.png / icon-512.png / apple-touch-icon.png   (스큐어모픽 석판 3장+황동 가격표, 글자 없음. 원본 tools/icon.svg, 생성 tools/make-icon.cjs → Chromium 1024px 렌더 후 PIL 축소)
 src/
   main.tsx               렌더 + navigator.storage.persist() 요청 + SW 등록(프로덕션만)
   types.ts               StonePriceRecord, Filters, EMPTY_FILTERS
