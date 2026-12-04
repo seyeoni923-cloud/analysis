@@ -389,7 +389,7 @@
           </div>
         </div>
         <script>
-          // 실시간 「송금 보낼 때」 환율 (하나은행 고시, 두나무 공개 시세). 실패하면 일반 기준환율(참고)로 대체
+          // 「송금 보낼 때」 환율: 사이트의 fx.json(1시간마다 하나은행 고시값 저장). 없거나 3일 넘게 멈췄으면 일반 기준환율(참고)로 대체
           (function () {
             var box = document.getElementById('fx-live');
             var inp = document.getElementById('exchange');
@@ -448,7 +448,7 @@
             }
             function load() {
               render('loading');
-              saved().catch(remit).catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
+              saved().catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
             }
             box.addEventListener('click', function (e) {
               var b = e.target.closest('button'); if (!b) return;

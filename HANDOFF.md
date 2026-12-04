@@ -232,7 +232,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 수량을 넣고 「＋ 항목 목록에 추가」 없이 토글로 단가표에 가면 자동으로 목록에 담김(dirty 플래그). 항목 추가 시 단가 단위 드롭다운을 항목에도 반영(원본은 항상 /㎡로 담았음)
 - 단가표의 검색·필터·펼친 카드·스크롤은 sessionStorage `stone-price-table:view`에 저장 → 계산기 다녀와도 유지
 - 계산기 두께는 드롭다운(20/30/40/50/100T + 직접 입력, `#thickness-sel`)으로 고름. 계산은 여전히 `#thickness` 입력칸 값을 쓰고, 그 칸의 value 세터를 감싸서 코드가 값을 바꿔도(카톡 붙여넣기·복원·단가표 연동) 드롭다운이 따라옴. 목록에 없는 값이면 「직접 입력」+입력칸 표시
-- 환율 칸 아래 실시간 「송금 보낼 때」 환율(`#fx-live`): 두나무 공개 시세 `quotation-api-cdn.dunamu.com/v1/forex/recent?codes=FRX.KRWUSD`의 `ttSellingPrice`(하나은행 고시). 실패하면 `open.er-api.com` 기준환율을 「기준환율(참고)」로 표시. 「적용」 누르면 환율 칸에 넣음(자동 적용 안 함). 페이지 열 때·앱으로 돌아올 때 새로 불러옴. ※ 개발 환경에서 외부 접속이 막혀 실제 응답은 확인 못 함(가짜 응답으로만 시험)
+- 환율 칸 아래 「송금 보낼 때」 환율(`#fx-live`): 브라우저에서 은행 시세를 직접 못 불러와서(CORS), **GitHub Actions `.github/workflows/fx.yml`이 1시간마다** `scripts/fetch-fx.mjs`로 네이버 증권 API(`api.stock.naver.com/marketindex/exchange/FX_USDKRW/prices`의 `sendValue`, 하나은행 고시)를 받아 **gh-pages의 `fx.json`**에 커밋(환율이 바뀐 경우만). calc.html은 `./fx.json`을 읽어 표시, 3시간 넘게 오래되면 「갱신이 몇 시간 늦어짐」, 3일 넘으면 `open.er-api.com` 기준환율을 「기준환율(참고)」로 대체. 「적용」 눌러야 환율 칸에 들어감. sw.js는 fx.json을 캐시하지 않음. ※ 배포 때 gh-pages의 fx.json을 지우지 말 것. GitHub는 저장소에 60일간 활동이 없으면 예약 작업을 멈출 수 있음(Actions 탭에서 다시 켜기). 수동 실행: Actions → 송금환율 갱신 → Run workflow (debug 칸에 1 넣으면 응답 확인용 출력)
 - 계산기 원본을 새 버전으로 바꿀 땐: 새 파일의 `<!-- PWA -->` 블록 교체 + 현재 calc.html 맨 아래 연동 블록(`<!-- ───── 석재 단가표 연동`부터 `</script>`까지) 옮겨 붙이기. 연동 코드는 계산기의 전역 함수/변수(setUnitType, addCurrentToItems, renderItems, calc, items, unitType 등) 이름에 의존
 
 ## 7-2. 거래처 구분·단가 흐름 (2026-12-04)
@@ -250,6 +250,8 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 마감 이름 띄어쓰기: 「잔다듬 브러쉬」「샌딩 브러쉬」(DB v7에서 기존 「잔다듬브러쉬」「샌딩브러쉬」 변환). 「버너브러쉬」는 그대로
 
 ## 8. 배포·전달 방식 (사용자 선호)
+
+- gh-pages에 dist를 복사할 때 `.nojekyll`과 **`fx.json`(송금환율, Actions가 갱신)**은 남겨 둘 것
 
 - GitHub Pages. 기존 앱은 `forhide/Stone-Quotation` 저장소에서 사용자 대신 AI가 직접 커밋·푸시하고, 매 업데이트마다 **사이트 링크 + 단일 index.html**을 함께 전달하는 방식
 - 이 앱용 저장소는 아직 없음(예: `forhide/Stone-Price-Table` 신규 생성 필요)
