@@ -67,7 +67,9 @@ export function normalizeThickness(v: string): string {
 }
 export function normalizeWidth(v: string): string {
   const s = v.trim();
-  return /^\d+$/.test(s) ? s + '폭' : s;
+  // 폭 표기는 W로 통일: "800" / "800폭" / "800w" → "800W"
+  const m = s.match(/^(\d+)\s*(폭|w|W)?$/);
+  return m ? m[1] + 'W' : s;
 }
 
 export function splitFinish(f: string): string[] {
@@ -309,7 +311,7 @@ function csvCell(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(폭)', '작업지', '운송경로', '통화', '단가', '추가단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
+const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '작업지', '운송경로', '통화', '단가', '추가단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
 
 export function toCSV(records: StonePriceRecord[]): string {
   const rows = records.map((r) =>
@@ -380,7 +382,7 @@ const CSV_ALIASES: Record<string, string[]> = {
   thickness: ['두께'],
   stoneType: ['구분', '종류'],
   color: ['컬러', '색상'],
-  width: ['규격(폭)', '규격', '폭'],
+  width: ['규격(W)', '규격(폭)', '규격', 'W', '폭'],
   workLocation: ['작업지', '작업'],
   route: ['운송경로', '경로', '운송'],
   currency: ['통화'],

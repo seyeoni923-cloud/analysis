@@ -153,7 +153,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     };
 
     const dup = allRecords.find((r) => r.id !== rec.id && isDuplicate(rec, r));
-    if (dup && !(await confirmDialog('같은 날짜·거래처·석번·두께·마감·폭 기록이 이미 있습니다.\n그래도 저장할까요?', { title: '중복 기록', okText: '저장' }))) return;
+    if (dup && !(await confirmDialog('같은 날짜·거래처·석번·두께·마감·규격(W) 기록이 이미 있습니다.\n그래도 저장할까요?', { title: '중복 기록', okText: '저장' }))) return;
 
     // 같은 석재의 다른 기록에도 컬러를 맞출지
     const others = rec.color ? sameStone(rec.stoneNumber, rec.stoneName, rec.id).filter((r) => r.color !== rec.color) : [];
@@ -243,7 +243,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="마감" options={allFinishes()} value={d.finish} onChange={(v) => set('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
-          <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
+          <ChipField label="규격 (W)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routeOptions} value={d.route} onChange={(v) => set('route', v)} custom placeholder="예: 하문-인천" />
 

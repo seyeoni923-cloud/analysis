@@ -37,6 +37,18 @@ class StoneDB extends Dexie {
           if (!(await t.get(id))) await t.add({ ...r, id, vendor: '타이거석재' });
         }
       });
+    // v5: 폭 표기 「800폭」 → 「800W」 (updatedAt은 그대로 → 기본 데이터 상태 유지)
+    this.version(5)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx
+          .table('records')
+          .toCollection()
+          .modify((r: StonePriceRecord) => {
+            const m = (r.width ?? '').trim().match(/^(\d+)\s*폭$/);
+            if (m) r.width = m[1] + 'W';
+          }),
+      );
   }
 }
 

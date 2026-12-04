@@ -12,7 +12,7 @@ import { formatPrice, formatRecordPrice } from '../utils';
 export interface BuyPayload {
   v: 2;
   name: string; // 항목명 "602 포천석 · 신영석재"
-  spec: string; // "30T 버너 800폭"
+  spec: string; // "30T 버너 800W"
   route: string;
   thickness: number | null; // mm. 모르면 null → 계산기 기본값 유지
   priceUnit: 'hebe' | 'meter' | 'each';
@@ -29,7 +29,7 @@ export function parseThicknessMm(t: string): number | null {
   if (!nums.length) return null;
   return nums.length > 1 ? (nums[0] + nums[1]) / 2 : nums[0];
 }
-/** "800폭" → 800, "500각" → 500 */
+/** "800W" → 800, "500각" → 500 */
 function parseWidthMm(w: string): number | null {
   const m = w.match(/\d+/);
   return m ? Number(m[0]) : null;

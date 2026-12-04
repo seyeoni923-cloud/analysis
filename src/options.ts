@@ -15,8 +15,8 @@ export const FILTER_THICKNESSES = THICKNESSES;
 
 export const STONE_TYPES = ['화강석', '대리석', '라임스톤'];
 
-export const WIDTHS = ['600폭', '700폭', '800폭', '900폭'];
-export const DEFAULT_WIDTH = '600폭'; // 새 단가 추가 시 기본 선택
+export const WIDTHS = ['600W', '700W', '800W', '900W'];
+export const DEFAULT_WIDTH = '600W'; // 새 단가 추가 시 기본 선택
 
 export const WORK_LOCATIONS = ['산지', '내주(청도)', '하문', '국내'];
 export const UNASSIGNED = '미지정';
