@@ -21,7 +21,7 @@ export const DEFAULT_WIDTH = '600폭'; // 새 단가 추가 시 기본 선택
 export const WORK_LOCATIONS = ['산지', '내주(청도)', '하문', '국내'];
 export const UNASSIGNED = '미지정';
 
-export const ROUTES = ['하문-인천', '위방-평택', '청도-평택', '연태-평택'];
+export const ROUTES = ['하문-인천', '위방-평택', '청도-평택', '연태-평택', '일조-평택'];
 
 /** value = 저장값(폼 칩 이름), label = 메인 화면 칩 이름(툴팁), hex = 칩/스트립 색 */
 export const COLORS: { value: string; label: string; hex: string }[] = [
