@@ -280,8 +280,8 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 
 /* 거래처 색 · 석재 컬러 점 · 선택지 추가 */
 .pcard-vendor { font-weight: 800; }
-.vdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
-.chip.on.solid .vdot { box-shadow: 0 0 0 1.5px #fff; }
+.vdot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; }
+.chip.on.solid .vdot { box-shadow: 0 0 0 2px #fff; }
 .stone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); margin-right: 7px; vertical-align: 1px; }
 .inline-add { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 .inline-add .input { flex: 1; min-width: 0; }
