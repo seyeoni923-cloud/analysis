@@ -16,7 +16,7 @@
 | 데이터 | 브라우저 IndexedDB 로컬 저장. 서버·로그인·AI API·유료 API 없음 |
 | 스택 | React 18.3 + TypeScript 5.9 + Vite 5.4, Dexie 4.4 + dexie-react-hooks 1.1, vite-plugin-singlefile 2.3 |
 | 빌드 산출물 | `dist/index.html` 1파일(JS/CSS 인라인, 약 290KB) + `sw.js`, `manifest.webmanifest`, 아이콘 3개 |
-| 배포 | 미배포. 예정: GitHub Pages (`forhide` 계정, 기존 앱 `forhide.github.io/Stone-Quotation/`와 같은 방식) |
+| 배포 | GitHub Pages: https://seyeoni923-cloud.github.io/analysis/ (`seyeoni923-cloud/analysis` 저장소 `gh-pages` 브랜치 = dist 6파일 + `.nojekyll`). 소스는 `claude/stone-price-table-dialog` 브랜치(현재 기본 브랜치) |
 | 원본 자료 | 사용자 개발노트(약 330줄) + 28초 화면 녹화. 본 문서 §6·§7에 핵심 반영 |
 
 ### 명령어
@@ -179,7 +179,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - [x] 샘플 데이터는 버튼으로만
 - [x] 빈 상태(0건) / 결과 없음 상태
 - [ ] **iPhone 실기기 테스트** — 모달 스크롤, 키보드 올라올 때 하단 저장 버튼, date input, select, safe-area, 공유 시트 저장, 홈 화면 앱 재실행 후 데이터 유지
-- [ ] **GitHub Pages 배포** — dist 6파일
+- [x] **GitHub Pages 배포** — `gh-pages` 브랜치에 dist 6파일. 업데이트: `npm run build` → dist/* 를 gh-pages 브랜치 루트에 복사·커밋·푸시 (Pages 빌드 1분 내외)
 
 ### 개선 후보 (사용자 확인 전, 우선순위 미정)
 - [x] `window.confirm/alert` → 앱 내 다이얼로그 컴포넌트 (2026-12-04)
