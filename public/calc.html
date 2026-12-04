@@ -323,8 +323,49 @@
     <div class="card-title">석재 기본 정보</div>
     <div class="grid">
       <div class="field">
-        <label>두께 (mm)</label>
-        <input type="number" id="thickness" value="30" min="1" oninput="updatePriceHint(); calc()">
+        <label for="thickness-sel">두께 (mm)</label>
+        <div class="thick-row">
+          <select id="thickness-sel" onchange="onThicknessSelect()">
+            <option value="20">20T</option>
+            <option value="30">30T</option>
+            <option value="40">40T</option>
+            <option value="50">50T</option>
+            <option value="100">100T</option>
+            <option value="custom">직접 입력</option>
+          </select>
+          <input type="number" id="thickness" value="30" min="1" inputmode="decimal" placeholder="두께 mm" oninput="updatePriceHint(); calc()">
+        </div>
+        <script>
+          // 두께: 드롭다운에서 고르고, 목록에 없을 때만 「직접 입력」. 계산은 항상 #thickness 값을 씀
+          (function () {
+            var inp = document.getElementById('thickness');
+            var sel = document.getElementById('thickness-sel');
+            var custom = false; // 사용자가 「직접 입력」을 고른 상태
+            function has(v) { return Array.prototype.some.call(sel.options, function (o) { return o.value === String(v); }); }
+            function sync() {
+              var v = String(Number(inp.value) || '');
+              var showInput = custom || !has(v);
+              sel.value = showInput ? 'custom' : v;
+              inp.hidden = !showInput;
+            }
+            // 붙여넣기 인식·저장값 복원·단가표에서 넘어올 때 등 코드가 값을 바꿔도 드롭다운이 따라오게
+            var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+            Object.defineProperty(inp, 'value', {
+              configurable: true,
+              get: function () { return desc.get.call(this); },
+              set: function (v) { desc.set.call(this, v); custom = false; sync(); }
+            });
+            window.onThicknessSelect = function () {
+              if (sel.value === 'custom') {
+                custom = true; inp.hidden = false; inp.focus(); inp.select && inp.select();
+                return;
+              }
+              desc.set.call(inp, sel.value); custom = false; inp.hidden = true;
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            sync();
+          })();
+        </script>
       </div>
       <div class="field" id="price-field">
         <label>단가</label>
@@ -2277,6 +2318,10 @@ document.addEventListener('keydown', e => {
   html, body { max-width: 100%; overflow-x: hidden; }
   /* 그리드 칸이 안쪽 표(항목 목록 min-width 600px) 때문에 넓어지지 않게 */
   .grid > *, .card, .field { min-width: 0; }
+  .thick-row { display: flex; gap: 8px; }
+  .thick-row select { flex: 1 1 0; min-width: 0; }
+  .thick-row input { flex: 1 1 0; min-width: 0; }
+  .thick-row input[hidden] { display: none; }
   #items-card > div, #multi-result-card > div { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 </style>
 <script>
@@ -2291,7 +2336,7 @@ document.addEventListener('keydown', e => {
   // ── 저장 / 복원 ──
   function fieldEls() {
     return Array.prototype.filter.call(document.querySelectorAll('input[id], select[id], textarea[id]'), function (e) {
-      return e.type !== 'file' && !e.closest('#print-modal') && e.id !== 'paste_line';
+      return e.type !== 'file' && !e.closest('#print-modal') && e.id !== 'paste_line' && e.id !== 'thickness-sel';
     });
   }
   function save() {

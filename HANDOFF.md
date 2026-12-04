@@ -231,6 +231,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 계산기 상태(모든 입력칸, unitType, loadMode, overweightMode, items, nextItemId)는 localStorage `stone-calc:state`에 저장·복원 → 다녀와도 항목 목록 유지. 「새 계산」 버튼으로 초기화
 - 수량을 넣고 「＋ 항목 목록에 추가」 없이 토글로 단가표에 가면 자동으로 목록에 담김(dirty 플래그). 항목 추가 시 단가 단위 드롭다운을 항목에도 반영(원본은 항상 /㎡로 담았음)
 - 단가표의 검색·필터·펼친 카드·스크롤은 sessionStorage `stone-price-table:view`에 저장 → 계산기 다녀와도 유지
+- 계산기 두께는 드롭다운(20/30/40/50/100T + 직접 입력, `#thickness-sel`)으로 고름. 계산은 여전히 `#thickness` 입력칸 값을 쓰고, 그 칸의 value 세터를 감싸서 코드가 값을 바꿔도(카톡 붙여넣기·복원·단가표 연동) 드롭다운이 따라옴. 목록에 없는 값이면 「직접 입력」+입력칸 표시
 - 계산기 원본을 새 버전으로 바꿀 땐: 새 파일의 `<!-- PWA -->` 블록 교체 + 현재 calc.html 맨 아래 연동 블록(`<!-- ───── 석재 단가표 연동`부터 `</script>`까지) 옮겨 붙이기. 연동 코드는 계산기의 전역 함수/변수(setUnitType, addCurrentToItems, renderItems, calc, items, unitType 등) 이름에 의존
 
 ## 7-2. 거래처 구분·단가 흐름 (2026-12-04)
