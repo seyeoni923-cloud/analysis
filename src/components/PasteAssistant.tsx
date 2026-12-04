@@ -2,10 +2,11 @@
 // 인터넷·AI 없이 휴대폰 안에서 규칙으로만 처리 (src/paste.ts)
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../db';
-import type { Currency, PriceUnit, StonePriceRecord } from '../types';
-import { PRICE_UNITS, VENDORS, allFinishes } from '../options';
+import type { StonePriceRecord } from '../types';
+import { CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
+import ChipField from './ChipField';
 import { formatPrice, isDuplicate, normalizeThickness, normalizeWidth, todayISO, unitCaption, uuid } from '../utils';
-import { PASTE_EXAMPLE, applyReply, newDraft, nextQuestion, parsePaste, rowProblem, type Draft, type PasteRow } from '../paste';
+import { PASTE_EXAMPLE, applyReply, fillFromExisting, newDraft, nextQuestion, parsePaste, rowProblem, type Draft, type PasteRow } from '../paste';
 import { alertDialog, confirmDialog } from './Dialog';
 
 const KEY = 'stone-price-table:pasteDraft';
@@ -39,7 +40,10 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
   const [log, setLog] = useState<Msg[]>(init?.log ?? []);
   const [last, setLast] = useState(init?.last ?? '');
   const [input, setInput] = useState('');
-  const [editKey, setEditKey] = useState<string | null>(null);
+  const [openKeys, setOpenKeys] = useState<string[]>(() => (init?.draft ? init.draft.rows.filter((r) => r.on && hasGap(r)).map((r) => r.key) : []));
+  const [vendorOpen, setVendorOpen] = useState(false);
+  /** 고른 값을 같은 칸이 빈 다른 품목에도 넣을지 */
+  const [suggest, setSuggest] = useState<{ from: string; field: Fillable; value: string; keys: string[] } | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [saving, setSaving] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -48,6 +52,42 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
   const vendorNames = useMemo(() => [...new Set([...VENDORS, ...records.map((r) => r.vendor.trim()).filter(Boolean)])], [records]);
   const finishes = useMemo(() => allFinishes(), []);
   const q = draft ? nextQuestion(draft, vendorNames, finishes) : null;
+  const vendorGroups = useMemo(() => {
+    const extra = vendorNames.filter((v) => !VENDORS.includes(v));
+    return [
+      { label: '수입', options: [...IMPORT_VENDORS, ...extra.filter(isImportVendor)] },
+      { label: '국내', options: [...DOMESTIC_VENDORS, ...extra.filter((v) => !isImportVendor(v))] },
+    ];
+  }, [vendorNames]);
+  const routeOptions = useMemo(() => [...new Set([...ROUTES, ...records.map((r) => (r.route ?? '').trim()).filter(Boolean)])], [records]);
+  // 석재 고르기 칩: 이 거래처 기록의 석재 먼저, 최근 순
+  const stones = useMemo(() => {
+    const vendor = draft?.vendor ?? '';
+    const sorted = [...records].sort((a, b) => Number(b.vendor === vendor) - Number(a.vendor === vendor) || b.date.localeCompare(a.date));
+    const seen = new Set<string>();
+    const out: { stoneNumber: string; stoneName: string }[] = [];
+    for (const r of sorted) {
+      const k = r.stoneNumber.trim() + '|' + r.stoneName.trim();
+      if (k === '|' || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ stoneNumber: r.stoneNumber.trim(), stoneName: r.stoneName.trim() });
+      if (out.length >= 16) break;
+    }
+    return out;
+  }, [records, draft?.vendor]);
+
+  function pick(key: string, field: Fillable, value: string) {
+    if (!draft) return;
+    patch(key, { [field]: value } as Partial<PasteRow>);
+    const others = draft.rows.filter((r) => r.key !== key && r.on && !r[field]).map((r) => r.key);
+    setSuggest(value && others.length ? { from: key, field, value, keys: others } : null);
+  }
+  function applySuggest() {
+    if (!suggest || !draft) return;
+    setDraft({ ...draft, rows: draft.rows.map((r) => (suggest.keys.includes(r.key) ? { ...r, [suggest.field]: suggest.value, changed: [suggest.field] } : r)) });
+    setSuggest(null);
+  }
+  const toggleOpen = (key: string) => setOpenKeys((ks) => (ks.includes(key) ? ks.filter((k) => k !== key) : [...ks, key]));
 
   useEffect(() => {
     if (!draft && !raw) localStorage.removeItem(KEY);
@@ -70,7 +110,9 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
     setDraft(d);
     setLast(lines.join('\n'));
     setLog([{ who: 'app', text: lines.join('\n') }]);
-    setEditKey(null);
+    // 빈 칸이 있는 품목은 고르는 칸을 펼쳐 둠
+    setOpenKeys(d.rows.filter((r) => hasGap(r)).map((r) => r.key));
+    setSuggest(null);
     bodyRef.current?.scrollTo({ top: 0 });
   }
 
@@ -98,7 +140,8 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
     setLog([]);
     setLast('');
     setRaw('');
-    setEditKey(null);
+    setOpenKeys([]);
+    setSuggest(null);
   }
 
   async function save() {
@@ -196,21 +239,34 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
           ) : (
             <>
               <div className="pa-head">
-                <label className="pa-hfield">
+                <div className="pa-hfield">
                   <span>거래처</span>
-                  <input className={'input' + (draft.vendor ? '' : ' pa-miss')} list="pa-vendors" value={draft.vendor} placeholder="거래처 ?" onChange={(e) => setDraft({ ...draft, vendor: e.target.value })} />
-                </label>
-                <datalist id="pa-vendors">
-                  {vendorNames.map((v) => (
-                    <option key={v} value={v} />
-                  ))}
-                </datalist>
+                  <button type="button" className={'input pa-vbtn' + (draft.vendor ? '' : ' pa-miss')} onClick={() => setVendorOpen((v) => !v)}>
+                    {draft.vendor || '거래처 ?'} <small>{vendorOpen || !draft.vendor ? '▲' : '▼'}</small>
+                  </button>
+                </div>
                 <label className="pa-hfield">
                   <span>견적 날짜{draft.dateGuessed && <em> (추정)</em>}</span>
                   <input className="input" type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value, dateGuessed: false })} />
                 </label>
               </div>
-              <p className="pa-hint">체크한 품목만 저장돼요. 노란 칸은 아직 모르는 정보예요.</p>
+              {(vendorOpen || !draft.vendor) && (
+                <div className="pa-vpick">
+                  <ChipField
+                    label="거래처 선택"
+                    options={[]}
+                    groups={vendorGroups}
+                    value={draft.vendor}
+                    custom
+                    onChange={(v) => {
+                      const d = { ...draft, vendor: v, rows: draft.rows.map((r) => (v && !r.prev ? fillFromExisting(r, v, records) : r)) };
+                      setDraft(d);
+                      if (v) setVendorOpen(false);
+                    }}
+                  />
+                </div>
+              )}
+              <p className="pa-hint">체크한 품목만 저장돼요. 노란 칸은 아직 모르는 정보예요. 아래 칩을 눌러 고르세요.</p>
 
               {draft.rows.map((r, i) => (
                 <RowCard
@@ -218,10 +274,14 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
                   no={i + 1}
                   r={r}
                   problem={rowProblem(draft, r)}
-                  editing={editKey === r.key}
+                  open={openKeys.includes(r.key)}
+                  stones={stones}
+                  finishes={finishes}
+                  routes={routeOptions}
                   onToggle={() => patch(r.key, { on: !r.on })}
-                  onEdit={() => setEditKey(editKey === r.key ? null : r.key)}
+                  onOpen={() => toggleOpen(r.key)}
                   onPatch={(p) => patch(r.key, p)}
+                  onPick={(f, v) => pick(r.key, f, v)}
                 />
               ))}
 
@@ -247,9 +307,19 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
 
         {draft && (
           <div className="pa-ask">
+            {suggest && (
+              <div className="pa-suggest">
+                <button type="button" className="btn-primary sm grow" onClick={applySuggest}>
+                  빈 {suggest.keys.map((k) => draft.rows.findIndex((x) => x.key === k) + 1).join('·')}번에도 「{suggest.value}」 넣기
+                </button>
+                <button type="button" className="btn-ghost sm" onClick={() => setSuggest(null)}>
+                  아니요
+                </button>
+              </div>
+            )}
             <div className="pa-bubble">
-              {last && <div className="pa-last">{last}</div>}
               {q ? <div className="pa-q">{q.text}</div> : <div className="pa-q done">더 물어볼 건 없어요. 품목을 확인하고 저장하세요. 고칠 게 있으면 「2번은 연마」처럼 말해 주세요.</div>}
+              {last && <div className="pa-last">{last}</div>}
             </div>
             {q && q.chips.length > 0 && (
               <div className="pa-chips">
@@ -296,9 +366,27 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
   );
 }
 
-function RowCard({ no, r, problem, editing, onToggle, onEdit, onPatch }: { no: number; r: PasteRow; problem: string; editing: boolean; onToggle: () => void; onEdit: () => void; onPatch: (p: Partial<PasteRow>) => void }) {
+type Fillable = 'thickness' | 'finish' | 'width' | 'workLocation' | 'route';
+const hasGap = (r: PasteRow) => (!r.stoneNumber && !r.stoneName) || !r.thickness || !r.finish || !r.workLocation || (r.currency === 'USD' && !r.route);
+
+function RowCard({
+  no, r, problem, open, stones, finishes, routes, onToggle, onOpen, onPatch, onPick,
+}: {
+  no: number;
+  r: PasteRow;
+  problem: string;
+  open: boolean;
+  stones: { stoneNumber: string; stoneName: string }[];
+  finishes: string[];
+  routes: string[];
+  onToggle: () => void;
+  onOpen: () => void;
+  onPatch: (p: Partial<PasteRow>) => void;
+  onPick: (f: Fillable, v: string) => void;
+}) {
   const ch = (f: string) => (r.changed.includes(f) ? ' new' : '');
-  const tag = (f: 'thickness' | 'finish' | 'width' | 'workLocation' | 'route', label: string) =>
+  const [stonePick, setStonePick] = useState(false);
+  const tag = (f: Fillable, label: string) =>
     r[f] ? (
       <span key={f} className={'pa-tag' + ch(f)}>
         {r[f]}
@@ -319,7 +407,7 @@ function RowCard({ no, r, problem, editing, onToggle, onEdit, onPatch }: { no: n
           <input type="checkbox" checked={r.on} onChange={onToggle} aria-label={`${no}번 저장`} />
           <span className="pa-no">{no}</span>
         </label>
-        <div className="pa-main">
+        <button type="button" className="pa-main" onClick={onOpen}>
           <div className={'pa-stone' + ch('stone') + (stone ? '' : ' miss')}>{stone || '석재 ?'}</div>
           <div className="pa-tags">
             {tag('thickness', '두께')}
@@ -328,7 +416,7 @@ function RowCard({ no, r, problem, editing, onToggle, onEdit, onPatch }: { no: n
             {tag('workLocation', '작업지')}
             {(r.currency === 'USD' || r.route) && tag('route', '경로')}
           </div>
-        </div>
+        </button>
         <div className={'pa-price' + ch('price')}>
           <b>{price}</b>
           <span>{unitCaption(r.priceUnit)}</span>
@@ -345,61 +433,61 @@ function RowCard({ no, r, problem, editing, onToggle, onEdit, onPatch }: { no: n
       )}
       <div className="pa-line">
         <span>원문: {r.line}</span>
-        <button type="button" className="pa-editbtn" onClick={onEdit}>
-          {editing ? '닫기' : '고치기'}
+        <button type="button" className={'pa-editbtn' + (open ? '' : ' strong')} onClick={onOpen}>
+          {open ? '접기 ▲' : '고르기 ▼'}
         </button>
       </div>
-      {editing && (
+      {open && (
         <div className="pa-edit">
-          <label>
-            석번
-            <input className="input" value={r.stoneNumber} onChange={(e) => onPatch({ stoneNumber: e.target.value })} />
-          </label>
-          <label>
-            석종
-            <input className="input" value={r.stoneName} onChange={(e) => onPatch({ stoneName: e.target.value })} />
-          </label>
-          <label>
-            두께
-            <input className="input" value={r.thickness} placeholder="30T" onChange={(e) => onPatch({ thickness: e.target.value })} />
-          </label>
-          <label>
-            마감
-            <input className="input" value={r.finish} onChange={(e) => onPatch({ finish: e.target.value })} />
-          </label>
-          <label>
-            W
-            <input className="input" value={r.width} placeholder="W600" onChange={(e) => onPatch({ width: e.target.value })} />
-          </label>
-          <label>
-            작업지
-            <input className="input" value={r.workLocation} onChange={(e) => onPatch({ workLocation: e.target.value })} />
-          </label>
-          <label>
-            경로
-            <input className="input" value={r.route} placeholder="하문-인천" onChange={(e) => onPatch({ route: e.target.value })} />
-          </label>
-          <label>
-            단가
+          <div className="field">
+            <div className="field-label">
+              석재 {!stone && <span className="field-hint">최근 석재에서 고르거나 입력</span>}
+              {stone && stones.length > 0 && (
+                <button type="button" className="pa-linkbtn" onClick={() => setStonePick((v) => !v)}>
+                  {stonePick ? '목록 접기 ▲' : '다른 석재 고르기 ▼'}
+                </button>
+              )}
+            </div>
+            {(!stone || stonePick) && stones.length > 0 && (
+              <div className="chips">
+                {stones.map((st) => {
+                  const on = st.stoneNumber === r.stoneNumber && st.stoneName === r.stoneName;
+                  return (
+                    <button key={st.stoneNumber + st.stoneName} type="button" className={'chip' + (on ? ' on' : '')} onClick={() => onPatch(on ? { stoneNumber: '', stoneName: '' } : { stoneNumber: st.stoneNumber, stoneName: st.stoneName })}>
+                      {[st.stoneNumber, st.stoneName].filter(Boolean).join(' ')}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="two">
+              <input className="input" value={r.stoneNumber} placeholder="석번" onChange={(e) => onPatch({ stoneNumber: e.target.value })} />
+              <input className="input" value={r.stoneName} placeholder="석종이름" onChange={(e) => onPatch({ stoneName: e.target.value })} />
+            </div>
+          </div>
+          <ChipField label="두께" options={THICKNESSES} value={r.thickness} onChange={(v) => onPick('thickness', v)} custom />
+          <ChipField label="마감" options={finishes} value={r.finish} onChange={(v) => onPick('finish', v)} multi onAdd={addCustomFinish} />
+          <ChipField label="규격 (W)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', v)} custom />
+          <ChipField label="작업지" options={WORK_LOCATIONS} value={r.workLocation} onChange={(v) => onPick('workLocation', v)} custom />
+          <ChipField label="운송 경로" options={routes} value={r.route} onChange={(v) => onPick('route', v)} custom placeholder="예: 하문-인천" />
+          <div className="field">
+            <div className="field-label">단가</div>
             <PriceInput r={r} onPatch={onPatch} />
-          </label>
-          <label>
-            통화
-            <select className="input" value={r.currency} onChange={(e) => onPatch({ currency: e.target.value as Currency })}>
-              <option value="USD">달러 ($)</option>
-              <option value="KRW">원 (₩)</option>
-            </select>
-          </label>
-          <label>
-            단위
-            <select className="input" value={r.priceUnit} onChange={(e) => onPatch({ priceUnit: e.target.value as PriceUnit })}>
-              {PRICE_UNITS.map((u) => (
-                <option key={u.value} value={u.value}>
-                  {u.label}
-                </option>
+            <div className="chips">
+              {CURRENCIES.map((c) => (
+                <button key={c.value} type="button" className={'chip' + (r.currency === c.value ? ' on solid' : '')} onClick={() => onPatch({ currency: c.value })}>
+                  {c.label}
+                </button>
               ))}
-            </select>
-          </label>
+            </div>
+            <div className="chips">
+              {PRICE_UNITS.map((u) => (
+                <button key={u.value} type="button" className={'chip' + (r.priceUnit === u.value ? ' on solid' : '')} onClick={() => onPatch({ priceUnit: u.value })}>
+                  {u.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

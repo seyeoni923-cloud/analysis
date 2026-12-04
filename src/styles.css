@@ -306,7 +306,7 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .pa-check { display: flex; align-items: center; gap: 6px; flex: none; padding-top: 2px; }
 .pa-check input { width: 22px; height: 22px; accent-color: var(--blue); }
 .pa-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #111827; color: #fff; font-size: 12px; font-weight: 800; }
-.pa-main { flex: 1; min-width: 0; }
+.pa-main { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; }
 .pa-stone { font-size: 16px; font-weight: 800; word-break: keep-all; }
 .pa-stone.miss { color: #b45309; }
 .pa-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
@@ -323,9 +323,16 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .pa-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); }
 .pa-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-editbtn { flex: none; border: 1px solid var(--line-strong); background: #fff; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; color: #374151; }
-.pa-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.pa-edit label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: #374151; min-width: 0; }
-.pa-edit .input { min-height: 38px; padding: 6px 10px; }
+.pa-edit { margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.pa-edit .field { margin-bottom: 12px; }
+.pa-edit .field:last-child { margin-bottom: 0; }
+.pa-edit .chips { flex-wrap: wrap; }
+.pa-editbtn.strong { background: var(--blue-soft); border-color: #bfd3ff; color: var(--blue); }
+.pa-vbtn { display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 40px; padding: 8px 10px; font-weight: 700; color: #111827; }
+.pa-vbtn small { color: var(--muted); font-size: 11px; }
+.pa-vpick { margin-top: 10px; padding: 10px 12px 2px; border: 1px solid #fcd34d; background: #fffdf5; border-radius: 12px; }
+.pa-vpick .field { margin-bottom: 8px; }
+.pa-suggest { display: flex; gap: 6px; align-items: center; }
 .pa-logbtn { display: block; margin: 6px auto 0; border: 0; background: none; color: var(--sub); font-size: 13px; font-weight: 600; padding: 8px; }
 .pa-log { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .pa-msg { max-width: 85%; padding: 8px 11px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-line; word-break: keep-all; }
@@ -334,11 +341,12 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .pa-orig { font-size: 12px; color: var(--sub); margin-top: 6px; }
 .pa-orig pre { white-space: pre-wrap; word-break: break-all; font-family: inherit; background: #f9fafb; border-radius: 8px; padding: 8px; }
 .pa-ask { flex: none; border-top: 1px solid var(--line); background: #f9fafb; padding: 8px 12px 6px; display: flex; flex-direction: column; gap: 6px; }
-.pa-bubble { max-height: 26vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; font-size: 13px; line-height: 1.45; white-space: pre-line; word-break: keep-all; }
-.pa-last { color: #374151; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px dashed var(--line); }
+.pa-bubble { max-height: 84px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; font-size: 13px; line-height: 1.45; white-space: pre-line; word-break: keep-all; }
+.pa-last { color: var(--sub); font-size: 12px; padding-top: 6px; margin-top: 6px; border-top: 1px dashed var(--line); }
 .pa-q { font-weight: 700; color: var(--blue); }
 .pa-q.done { color: #047857; font-weight: 600; }
 .pa-chips { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
 .pa-chips .chip { min-height: 32px; }
 .pa-input .input { min-height: 42px; }
 .pa-input .btn-primary { flex: none; }
+.pa-linkbtn { margin-left: auto; border: 0; background: none; color: var(--blue); font-size: 12px; font-weight: 700; padding: 0; }
