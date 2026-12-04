@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
-import { COLORS, DOMESTIC_VENDORS, FILTER_THICKNESSES, FINISHES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
+import { allColors, DOMESTIC_VENDORS, FILTER_THICKNESSES, FINISHES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
 import { GROUP_SORTS, ITEM_SORTS, buildSeries, seriesKey as seriesKeyOf, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
@@ -193,7 +193,7 @@ export default function App() {
           <button type="button" className={'chip sm' + (!filters.color ? ' on solid' : '')} onClick={() => setFilters((p) => ({ ...p, color: '' }))}>
             전체
           </button>
-          {COLORS.map((c) => (
+          {allColors().map((c) => (
             <button
               key={c.value}
               type="button"

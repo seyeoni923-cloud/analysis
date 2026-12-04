@@ -24,6 +24,9 @@ export default function ChipField({ label, options, value, onChange, custom, mul
   const id = useId();
   const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
   const selected = multi ? splitFinish(value) : [value];
+  // 선택지에 없는 기존 값(예전 두께 40-50T, 직접 입력한 값)도 선택된 칩으로 보여 줌
+  const known = groups ? groups.flatMap((g) => g.options) : opts.map((o) => o.value);
+  const others = custom ? [] : selected.filter((v) => v && !known.includes(v));
 
   const toggle = (v: string) => {
     if (multi) {
@@ -67,6 +70,11 @@ export default function ChipField({ label, options, value, onChange, custom, mul
               </button>
             );
           })}
+          {others.map((v) => (
+            <button key={'x-' + v} type="button" className="chip on" aria-pressed onClick={() => toggle(v)}>
+              {v}
+            </button>
+          ))}
         </div>
       )}
       {custom && (

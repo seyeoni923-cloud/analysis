@@ -1,5 +1,5 @@
 import type { Currency, Filters, PriceUnit, StonePriceRecord } from './types';
-import { PRICE_UNITS, UNASSIGNED } from './options';
+import { PRICE_UNITS, UNASSIGNED, customColors } from './options';
 import { isUntouchedSeed } from './seed';
 
 export function uuid(): string {
@@ -239,12 +239,22 @@ export function isDuplicate(a: Partial<StonePriceRecord>, b: StonePriceRecord): 
 export const BACKUP_APP_ID = 'stone-price-table';
 
 export function toBackupJSON(records: StonePriceRecord[]): string {
-  return JSON.stringify({ app: BACKUP_APP_ID, version: 1, exportedAt: new Date().toISOString(), count: records.length, records }, null, 2);
+  return JSON.stringify({ app: BACKUP_APP_ID, version: 1, exportedAt: new Date().toISOString(), count: records.length, records, colors: customColors().map(({ value, hex }) => ({ value, hex })) }, null, 2);
 }
 
 const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'workLocation', 'route', 'quotationCompany', 'quantityUnit', 'memo'] as const;
 
 /** 백업 JSON 검증 + 정규화. 문제 있으면 throw(Error 메시지는 한국어) */
+/** 백업 JSON 안의 사용자 컬러 목록 (없으면 []) */
+export function parseBackupColors(text: string): { value?: unknown; hex?: unknown }[] {
+  try {
+    const c = (JSON.parse(text) as { colors?: unknown })?.colors;
+    return Array.isArray(c) ? c : [];
+  } catch {
+    return [];
+  }
+}
+
 export function parseBackup(text: string): StonePriceRecord[] {
   let data: unknown;
   try {

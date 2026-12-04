@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { StonePriceRecord } from '../types';
 import { db, restoreSeed } from '../db';
-import { BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
+import { customColors, mergeCustomColors, removeCustomColor } from '../options';
+import { parseBackupColors, BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
 import { alertDialog, confirmDialog } from './Dialog';
 
 interface Props {
@@ -13,7 +14,8 @@ interface Props {
 export default function Settings({ records, onClose, toast }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ kind: 'json' | 'csv'; list: StonePriceRecord[] } | null>(null);
+  const [pending, setPending] = useState<{ kind: 'json' | 'csv'; list: StonePriceRecord[]; colors?: { value?: unknown; hex?: unknown }[] } | null>(null);
+  const [colors, setColors] = useState(customColors);
   const [lastBackup, setLastBackupState] = useState(getLastBackup);
 
   async function onFile(e: ChangeEvent<HTMLInputElement>, kind: 'json' | 'csv') {
@@ -21,9 +23,10 @@ export default function Settings({ records, onClose, toast }: Props) {
     e.target.value = '';
     if (!f) return;
     try {
-      const list = kind === 'json' ? parseBackup(await f.text()) : parseCSVRecords(decodeText(await f.arrayBuffer()));
+      const text = kind === 'json' ? await f.text() : '';
+      const list = kind === 'json' ? parseBackup(text) : parseCSVRecords(decodeText(await f.arrayBuffer()));
       if (!list.length) throw new Error('파일에 기록이 없습니다.');
-      setPending({ kind, list });
+      setPending({ kind, list, colors: kind === 'json' ? parseBackupColors(text) : [] });
     } catch (err) {
       await alertDialog((err as Error).message, { title: '가져오기 실패' });
     }
@@ -42,6 +45,10 @@ export default function Settings({ records, onClose, toast }: Props) {
       if (mode === 'replace') await db.records.clear();
       await db.records.bulkPut(toPut);
     });
+    if (pending.colors?.length) {
+      mergeCustomColors(pending.colors);
+      setColors(customColors());
+    }
     setPending(null);
     if (mode === 'replace') return toast(`${list.length}건으로 교체했습니다`);
     if (kind === 'csv') return toast(`CSV 가져오기 완료: 새 기록 ${toPut.length}건` + (list.length - toPut.length ? `, 중복 ${list.length - toPut.length}건 건너뜀` : ''));
@@ -117,6 +124,32 @@ export default function Settings({ records, onClose, toast }: Props) {
           <p className="note sm-note">
             첫 줄에 열 이름이 있어야 합니다. 꼭 필요한 열: <b>날짜, 거래처, 석번 또는 석종이름, 단가</b>. 나머지(마감, 두께, 구분, 컬러, 규격(폭), 작업지, 운송경로, 통화, 가격단위, 견적문의 업체, 물량, 메모)는 있으면 읽습니다. 통화가 없으면 $, 가격단위가 없으면 /M2로 봅니다. 「CSV 내보내기」로 만든 파일 형식을 그대로 쓰면 가장 확실합니다.
           </p>
+
+          <h3 className="sec">내가 추가한 컬러</h3>
+          {colors.length ? (
+            <ul className="color-manage">
+              {colors.map((c) => (
+                <li key={c.value}>
+                  <span className="swatch sm" style={{ background: c.hex }} />
+                  <span className="grow">{c.value}</span>
+                  <button
+                    type="button"
+                    className="link sm danger"
+                    onClick={async () => {
+                      const n = records.filter((r) => r.color === c.value).length;
+                      if (!(await confirmDialog(`「${c.value}」 컬러를 목록에서 뺄까요?` + (n ? `\n이 컬러로 지정된 기록 ${n}건은 컬러 이름은 남고 색 띠만 기본색으로 보입니다.` : ''), { okText: '빼기', danger: true }))) return;
+                      removeCustomColor(c.value);
+                      setColors(customColors());
+                    }}
+                  >
+                    삭제
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="note sm-note">단가 입력 화면의 컬러에서 「＋ 컬러 추가」로 새 컬러를 만들 수 있습니다. 만든 컬러는 JSON 백업에도 함께 저장됩니다.</p>
+          )}
 
           <h3 className="sec">기타</h3>
           <button

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
-import { COLORS, CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, FINISHES, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
+import { CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, FINISHES, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
 import { formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, todayISO, uuid } from '../utils';
 import { db } from '../db';
 import ChipField from './ChipField';
+import ColorField from './ColorField';
 import { alertDialog, confirmDialog } from './Dialog';
 
 interface Props {
@@ -64,6 +65,22 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     setD((p) => ({ ...p, [k]: v }));
     const ek = errKey[k];
     if (ek) setErrors((e) => (e[ek] ? { ...e, [ek]: undefined } : e));
+  };
+
+  // 같은 석재(석번+석종이름)의 다른 기록
+  const sameStone = (no: string, name: string, exceptId?: string) =>
+    allRecords.filter((r) => r.id !== exceptId && r.stoneNumber.trim() === no.trim() && r.stoneName.trim() === name.trim() && (no.trim() || name.trim()));
+
+  // 석번·석종이름을 입력하면, 컬러를 직접 고르지 않은 경우 같은 석재 기록의 컬러를 자동으로 채움
+  const colorTouched = useRef(!!d.color);
+  const setStone = (k: 'stoneNumber' | 'stoneName', v: string) => {
+    set(k, v);
+    if (colorTouched.current) return;
+    const next = { ...d, [k]: v };
+    const known = sameStone(next.stoneNumber, next.stoneName)
+      .filter((r) => r.color)
+      .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    setD((p) => ({ ...p, [k]: v, color: known?.color ?? '' }));
   };
 
   // 기존 데이터에 쓰인 사용자 값도 칩으로 노출
@@ -138,9 +155,19 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     const dup = allRecords.find((r) => r.id !== rec.id && isDuplicate(rec, r));
     if (dup && !(await confirmDialog('같은 날짜·거래처·석번·두께·마감·폭 기록이 이미 있습니다.\n그래도 저장할까요?', { title: '중복 기록', okText: '저장' }))) return;
 
+    // 같은 석재의 다른 기록에도 컬러를 맞출지
+    const others = rec.color ? sameStone(rec.stoneNumber, rec.stoneName, rec.id).filter((r) => r.color !== rec.color) : [];
+    const stoneLabel = [rec.stoneNumber, rec.stoneName].filter(Boolean).join(' ');
+    const applyAll =
+      others.length > 0 &&
+      (await confirmDialog(`같은 석재(${stoneLabel})의 다른 기록 ${others.length}건에도 「${rec.color}」 컬러를 지정할까요?`, { title: '컬러 같이 지정', okText: '같이 지정', cancelText: '이 기록만' }));
+
     setSaving(true);
     try {
-      await db.records.put(rec);
+      await db.transaction('rw', db.records, async () => {
+        await db.records.put(rec);
+        if (applyAll) await db.records.bulkPut(others.map((r) => ({ ...r, color: rec.color, updatedAt: now })));
+      });
       onSaved(mode === 'edit' ? '수정했습니다' : mode === 'update' ? '새 단가를 저장했습니다' : '저장했습니다', rec.id);
     } catch (e) {
       await alertDialog((e as Error).message, { title: '저장 실패' });
@@ -195,20 +222,27 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             <div className="two">
               <div>
                 <label className="field-label" htmlFor="in-no">석번</label>
-                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onChange={(e) => set('stoneNumber', e.target.value)} />
+                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onChange={(e) => setStone('stoneNumber', e.target.value)} />
               </div>
               <div>
                 <label className="field-label" htmlFor="in-name">석종이름</label>
-                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onChange={(e) => set('stoneName', e.target.value)} />
+                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onChange={(e) => setStone('stoneName', e.target.value)} />
               </div>
             </div>
             {errors.stone && <div className="field-error">{errors.stone}</div>}
           </div>
 
+          <ColorField
+            value={d.color}
+            onChange={(v) => {
+              colorTouched.current = true;
+              set('color', v);
+            }}
+          />
+
           <ChipField label="마감" options={FINISHES} value={d.finish} onChange={(v) => set('finish', v)} custom multi />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
-          <ChipField label="컬러" options={COLORS.map((c) => c.value)} value={d.color} onChange={(v) => set('color', v)} />
           <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routeOptions} value={d.route} onChange={(v) => set('route', v)} custom placeholder="예: 하문-인천" />

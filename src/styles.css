@@ -262,3 +262,18 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .chip-group { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
 .chip-group:first-of-type { margin-top: 0; }
 .chip-group-label { flex: none; width: 30px; font-size: 12px; font-weight: 700; color: var(--sub); padding-top: 9px; }
+
+/* 컬러 선택·추가 */
+.color-chip { display: inline-flex; align-items: center; gap: 6px; }
+.color-chip .dot, .color-add-preview .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); background: #e5e7eb; flex: none; }
+.add-chip { border-style: dashed; color: var(--blue); }
+.color-add { margin-top: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: #f8fafc; display: grid; gap: 10px; }
+.color-add-palette { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch.pick { display: inline-flex; align-items: center; justify-content: center; background: conic-gradient(#d92d20, #f5c518, #15803d, #2563eb, #7c3aed, #d92d20); color: #fff; font-weight: 800; overflow: hidden; }
+.swatch.pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.color-add-actions { display: flex; align-items: center; gap: 8px; }
+.color-add-preview { flex: 1; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; color: var(--sub); }
+.swatch.sm { width: 20px; height: 20px; border-radius: 6px; display: inline-block; }
+.color-manage { list-style: none; margin: 0 0 8px; padding: 0; }
+.color-manage li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.color-manage .grow { flex: 1; font-weight: 600; }
