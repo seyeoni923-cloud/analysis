@@ -23,11 +23,13 @@ async function fromDunamu() {
 async function fromNaver() {
   const r = await fetch('https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW', { headers: UA });
   if (!r.ok) throw new Error('naver HTTP ' + r.status);
-  const html = new TextDecoder('euc-kr').decode(await r.arrayBuffer());
+  const buf = await r.arrayBuffer();
+  const head = new TextDecoder('latin1').decode(buf.slice(0, 2000));
+  const html = new TextDecoder(/charset=["']?euc-kr/i.test(head + (r.headers.get('content-type') ?? '')) ? 'euc-kr' : 'utf-8').decode(buf);
   if (process.env.FX_DEBUG) {
-    for (const k of ['송금', 'no_today', 'tbl_calculator', '하나', '기준']) {
+    for (const k of ['송금', '보내실', '보낼', '하나은행', '매매기준', '__NEXT_DATA__', 'calcPrice', 'ttSell']) {
       const i = html.indexOf(k);
-      console.log(`--- ${k} @${i}:`, i < 0 ? '(없음)' : html.slice(Math.max(0, i - 200), i + 500).replace(/\s+/g, ' '));
+      console.log(`--- ${k} @${i}:`, i < 0 ? '(없음)' : html.slice(Math.max(0, i - 200), i + 900).replace(/\s+/g, ' '));
     }
     console.log('--- length', html.length, html.slice(0, 300).replace(/\s+/g, ' '));
   }
