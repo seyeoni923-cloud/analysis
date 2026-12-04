@@ -1,0 +1,43 @@
+export type Currency = 'USD' | 'KRW';
+export type PriceUnit = 'M2' | 'M' | 'EA' | 'PALLET';
+
+export interface StonePriceRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  vendor: string; // 거래처
+  stoneNumber: string; // 석번 (문자열, leading zero 보존)
+  stoneName: string; // 석종 이름
+  finish: string; // 마감 (복수 선택 시 "연마/버너")
+  thickness: string; // 두께 "20T", "40-50T"
+  stoneType: string; // 구분
+  color: string; // 컬러
+  width: string; // 규격(폭) "800폭"
+  workLocation: string; // 작업지
+  currency: Currency;
+  price: number;
+  priceUnit: PriceUnit;
+  quotationCompany: string; // 견적문의 업체
+  quantity: number | null;
+  quantityUnit: string; // 기본 M2
+  memo: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Filters {
+  color: string;
+  thickness: string;
+  finish: string;
+  workLocation: string;
+  vendor: string;
+  stoneType: string;
+}
+
+export const EMPTY_FILTERS: Filters = {
+  color: '',
+  thickness: '',
+  finish: '',
+  workLocation: '',
+  vendor: '',
+  stoneType: '',
+};

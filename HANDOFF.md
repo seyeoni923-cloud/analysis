@@ -1,0 +1,235 @@
+# 석재 단가표 — 개발 인수인계 (2026-12-04)
+
+이어서 개발하는 사람/AI가 이 문서 하나로 현재 상태를 파악하도록 정리한 문서.
+사용자(배화대리석 박세연 과장)는 코드를 직접 보지 않고 바이브코딩으로 개발한다 → **결과물은 링크 + 단일 `index.html`로 전달**, zip은 폰에서 못 열어서 선호하지 않음.
+
+---
+
+## 1. 개발 개요
+
+| 항목 | 내용 |
+|---|---|
+| 목적 | Pickle 안의 미니앱 「석재 단가표」를 Pickle·AI 토큰 없이 쓰는 독립형 모바일 웹앱(PWA)으로 재구현 |
+| 사용자 | 석재 수입·가공 업체 구매/견적 담당. 업체별 석재 단가를 기록·검색·비교 |
+| 플랫폼 | iPhone 우선 반응형 웹앱, 홈 화면 추가(standalone) |
+| 언어 | 한국어 UI, 현장 석재 용어 그대로(헤베, 버너, 잔다듬, 혼드, 30T, 800폭, 산지, 하문 등) |
+| 데이터 | 브라우저 IndexedDB 로컬 저장. 서버·로그인·AI API·유료 API 없음 |
+| 스택 | React 18.3 + TypeScript 5.9 + Vite 5.4, Dexie 4.4 + dexie-react-hooks 1.1, vite-plugin-singlefile 2.3 |
+| 빌드 산출물 | `dist/index.html` 1파일(JS/CSS 인라인, 약 290KB) + `sw.js`, `manifest.webmanifest`, 아이콘 3개 |
+| 배포 | 미배포. 예정: GitHub Pages (`forhide` 계정, 기존 앱 `forhide.github.io/Stone-Quotation/`와 같은 방식) |
+| 원본 자료 | 사용자 개발노트(약 330줄) + 28초 화면 녹화. 본 문서 §6·§7에 핵심 반영 |
+
+### 명령어
+
+```bash
+npm install
+npm run dev       # 개발 서버 (--host: 같은 와이파이 폰에서 접속 가능)
+npm run build     # tsc -b && vite build → dist/
+npm run preview   # 빌드 결과 확인 (service worker는 preview/배포에서만 등록)
+```
+
+---
+
+## 2. 현재 상태 요약
+
+**P0(MVP) 전부 구현 완료, P1 대부분 구현.** 빌드 무오류, Playwright 모바일(390×844) 자동 테스트 통과.
+
+테스트로 확인한 것:
+- 빈 상태 → 필수값 누락 저장 시 에러 표시 → 전체 필드 입력 저장 → IndexedDB 저장값 검증(`price: 340000` 숫자, `finish: "연마/버너"`, `quantity: 1180`, `priceUnit: "PALLET"`)
+- 샘플 11건 삽입 → 그룹 5개, 건수·거래처 수 정확
+- 602 포천석 그룹에 KRW/파렛트 기록이 섞여도 ★최저가는 USD/M2 비교군의 `$8.75`에만 표시
+- 검색 `602` → 5건, +두께 30T → 4건, +거래처 신영석재 → 2건, +화암석재 → 0건(빈 상태) → 필터 초기화 → 12건
+- 상세 펼침 → 삭제(확인) → 새로고침 후 유지, service worker 등록 1건, 콘솔 에러 0
+
+**실기기(iPhone Safari/홈 화면) 테스트는 아직 안 함.**
+
+---
+
+## 3. 파일 구조와 역할
+
+```
+index.html               메타(viewport-fit=cover, apple-mobile-web-app-*), manifest/아이콘 링크
+vite.config.ts           base './', react(), viteSingleFile()
+public/
+  manifest.webmanifest   name, standalone, theme #2563eb, 아이콘
+  sw.js                  CACHE='stone-price-table-v1'. 화면 network-first, 나머지 cache-first
+  icon-192.png / icon-512.png / apple-touch-icon.png   (파란 바탕 석판 3장, PIL로 생성)
+src/
+  main.tsx               렌더 + navigator.storage.persist() 요청 + SW 등록(프로덕션만)
+  types.ts               StonePriceRecord, Filters, EMPTY_FILTERS
+  options.ts             모든 칩 선택지 상수 + COLORS(값/라벨/hex) + 통화/단위 라벨
+  db.ts                  Dexie DB 'stone-price-table' v1, 테이블 records
+  utils.ts               가격/물량 파싱, 포맷, 검색, 필터, 그룹, 최저가, 중복 판정, 백업 검증, CSV, 파일 저장
+  sample.ts              샘플 11건(메모 '[샘플]'). 버튼으로만 삽입
+  App.tsx                메인 화면 전체 + FilterRow
+  components/
+    ChipField.tsx        칩 선택(단일/복수) + 직접 입력칸 공용 컴포넌트
+    RecordForm.tsx       새 단가 / 수정 / 복사해서 추가 시트
+    RecordCard.tsx       가격 카드 + 상세 펼침(수정·복사·삭제)
+    Settings.tsx         데이터 관리 시트(백업·가져오기·CSV·샘플·전체 삭제)
+  styles.css             전체 스타일(CSS 변수, 모바일 우선, safe-area)
+README.md                사용자용 설치/배포/홈 화면/백업 안내 + 가정 목록
+```
+
+---
+
+## 4. 데이터 모델
+
+```ts
+interface StonePriceRecord {
+  id: string;              // UUID. 수정 시 유지
+  date: string;            // 'YYYY-MM-DD'
+  vendor: string;          // 거래처
+  stoneNumber: string;     // 석번. 문자열(leading zero 보존)
+  stoneName: string;       // 석종이름
+  finish: string;          // 복수 선택 시 '연마/버너'
+  thickness: string;       // '30T', '40-50T'
+  stoneType: string;       // 화강석/대리석/라임스톤/사용자값
+  color: string;           // 블랙/그레이/백색/노랑/주황/레드
+  width: string;           // '800폭'
+  workLocation: string;    // 산지/내주(청도)/하문/국내/사용자값. 빈값 = 미지정
+  currency: 'USD' | 'KRW';
+  price: number;           // 항상 숫자
+  priceUnit: 'M2' | 'M' | 'EA' | 'PALLET';   // 표시: /M2 /M /개 /1파렛트
+  quotationCompany: string;// 견적문의 업체
+  quantity: number | null;
+  quantityUnit: string;    // 기본 'M2'
+  memo: string;
+  createdAt: string;       // ISO datetime
+  updatedAt: string;
+}
+```
+
+Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
+**스키마를 바꾸면 `db.version(2)`로 올리고 upgrade 함수 작성. 기존 사용자 데이터 손실 금지.**
+
+백업 JSON 형식:
+```json
+{ "app": "stone-price-table", "version": 1, "exportedAt": "...", "count": 11, "records": [ ... ] }
+```
+가져오기는 배열 단독(`[...]`)도 허용. 필드별 검증 실패 시 "N번째 항목의 ○○가 올바르지 않습니다" 형태로 거부.
+
+---
+
+## 5. 구현된 동작 규칙 (바꿀 때 주의)
+
+### 입력
+- 필수: 날짜, 거래처, 석번 **또는** 석종이름, 단가. 통화(기본 USD)·단위(기본 M2)는 항상 선택된 상태
+- 누락 시 저장 막고 첫 에러 칸으로 스크롤, 값 수정 시 해당 에러 즉시 해제
+- 가격: `,` 공백 `$` `₩` `원` 제거 후 숫자 검사 → `parsePrice()`
+- 물량: `1180`→M2, `120M`→M, `30개`→개, `㎡/헤베/m2`→M2 → `parseQuantity()`
+- 두께·폭 숫자만 입력 시 `T`/`폭` 자동 부착
+- 칩: 같은 칩 다시 누르면 해제. 마감만 복수 선택. 직접 입력칸은 칩 값과 같은 state에 바인딩
+- 거래처 칩 = 기본 5개 + 저장된 데이터의 다른 거래처
+- 중복 경고: date+vendor+stoneNumber+stoneName+thickness+finish+width 동일 시 `confirm` 후 저장 가능
+
+### 목록
+- 그룹 키 `stoneNumber|stoneName`, 제목 `"602 포천석"`. 정렬: 건수 내림차순 → 이름(ko, numeric)
+- 그룹 내 정렬: 날짜 최신순 → updatedAt
+- 헤더 우측 `N건 · 거래처 M곳`
+- 카드: 보조줄 `거래처 · 작업지 · ★ 최저가`, 본문 `마감 두께 · 폭`, 우측 파란 굵은 가격
+- 카드 좌측 4px 스트립 = 기록 컬러 hex, 컬러 없으면 남색 `#1d3b8a`
+- ▾ 버튼/카드 본문 탭 → 상세(날짜·구분·컬러·견적문의·물량·메모) + 수정/복사해서 추가/삭제
+
+### ★ 최저가 (`lowestIds()`)
+- 비교군 = 같은 그룹 + 같은 통화 + 같은 priceUnit. 환율·단위 환산 없음
+- 비교군 2건 이상 + 가격이 모두 같지 않을 때만 표시, 동률 최저가는 모두 표시
+- **현재 검색·필터 결과 기준**으로 계산 → 두께/마감 필터를 걸면 사실상 "동일 조건 최저가"
+
+### 검색·필터
+- 검색 대상: 석번·석종·거래처·작업지·마감·두께·구분·폭·견적문의·메모. 소문자 변환, 공백으로 나눈 단어 AND
+- `useDeferredValue`로 입력 지연 처리
+- 필터: 컬러(스와치)·두께(select)·마감(select, 포함 매칭)·작업지·거래처·구분(필터 패널 칩) 모두 AND
+- 선택지 = 기본값 + 데이터에 있는 사용자 값. 작업지에 `미지정`(빈값) 추가. 거래처는 데이터 기준 건수순
+- 필터 버튼 배지 = 패널 내 활성 필터 수. 검색/필터 활성 시 `결과 N건 / 전체 M건 · 필터 초기화`
+
+### 데이터 관리 (⚙️)
+- JSON 백업: iOS는 `navigator.share({files})` 공유 시트, 그 외 `<a download>`
+- 가져오기: 검증 → 합치기(같은 id 덮어쓰기) / 전체 교체(추가 확인)
+- CSV: UTF-8 BOM, CRLF, 한국어 헤더 17열
+- 샘플 넣기/샘플만 지우기(메모가 `[샘플]`로 시작), 전체 삭제(2단계 확인)
+
+### 확인창
+- `src/components/Dialog.tsx`의 `confirmDialog()` / `alertDialog()` (Promise 반환, `await`로 사용). `App`에 `<DialogHost />` 마운트. 위험 동작은 `danger: true`(빨간 버튼). 바깥 탭/Esc = 취소
+- `window.confirm/alert`는 쓰지 말 것 (claude.ai 아티팩트 미리보기에서 막힘)
+- 미리보기 아티팩트: https://claude.ai/artifact/EzK6n7dowYr1ph93frKn22 — 아티팩트 안에서는 파일 저장(JSON 백업·CSV)과 service worker가 막힘. 실사용은 GitHub Pages
+
+---
+
+## 6. 필요 기능 체크리스트 (개발노트 기준)
+
+### P0 — MVP
+- [x] 모바일 메인 목록 UI (헤더, 컬러칩, 검색, 필터 버튼, 두께/마감 dropdown, 그룹 카드)
+- [x] 신규 등록 / 편집 / 삭제(확인)
+- [x] IndexedDB 영속성
+- [x] 검색 + 모든 필터 AND 조합
+- [x] 그룹화 + 통화·단위 동일 조건 최저가
+- [x] PWA manifest + service worker + 홈 화면 메타
+- [x] JSON 백업 / 복원(검증·거부)
+
+### P1 — 실사용 품질
+- [x] CSV 내보내기(엑셀 한글)
+- [x] 폼 validation + 중복 경고
+- [x] 필터 활성 수 표시 / 초기화
+- [x] 카드 상세 펼침 + 수정 메뉴 (+ 복사해서 추가)
+- [x] 샘플 데이터는 버튼으로만
+- [x] 빈 상태(0건) / 결과 없음 상태
+- [ ] **iPhone 실기기 테스트** — 모달 스크롤, 키보드 올라올 때 하단 저장 버튼, date input, select, safe-area, 공유 시트 저장, 홈 화면 앱 재실행 후 데이터 유지
+- [ ] **GitHub Pages 배포** — dist 6파일
+
+### 개선 후보 (사용자 확인 전, 우선순위 미정)
+- [x] `window.confirm/alert` → 앱 내 다이얼로그 컴포넌트 (2026-12-04)
+- [ ] 그룹 내 정렬 옵션(가격순/날짜순), 그룹 정렬 옵션
+- [ ] 한 기록에 여러 가격 (영상에 `$53 / $64 / $74.5/M2` 같은 카드 있음) — 지금은 단일 숫자
+- [ ] 운송 경로 필드 (영상 보조줄에 `위방-평택`, `하문-인천` 표기) — 지금은 메모로 대체
+- [ ] 메인 거래처 필터 축약 표시(원본: 한성/신영/화암/기타)
+- [ ] 마지막 백업 날짜 표시 + 오래되면 백업 알림
+- [ ] 엑셀/CSV **가져오기** (기존 Pickle 데이터 이관용)
+- [ ] 다크 모드 (현재 라이트 고정 `color-scheme: light`)
+
+### P2 — 2차 (MVP 범위 아님)
+- [ ] 로그인 + 클라우드 백업/동기화, 팀 공유, 사용자별 권한
+- [ ] 환율 API 환산(참고 표시, 원본가 보존)
+- [ ] 견적서 이미지 첨부, 변경 이력
+
+---
+
+## 7. 원본 영상에서 확인한 UI (재현 기준)
+
+- 상단: 「석재 단가표」 + 석재 아이콘, 우측 파란 「+ 단가 추가」 (⚙️ 데이터 관리 버튼은 이번에 추가)
+- 컬러 칩: 전체 / 검정 / 회색 / 백색 / 노랑 / 주황 / 레드
+- 검색 placeholder: `석번(602), 석종이름(포천석), 거래처, 작업`
+- 필터 패널: 작업지(전체/산지/내주(청도)/하문/미지정), 거래처(전체/한성/신영/화암/기타), 구분(전체/화강석/대리석/라임스톤)
+- 두께: 전체 두께, 20T, 30T, 40T, 50T, 40-50T
+- 마감: 연마, 버너, 버너브러쉬, 혼드, 잔다듬, 샌딩, 잔다듬브러쉬, 샌딩브러쉬, 레더, 자연면 (+ 데이터에 `무광` 등 사용자 값)
+- 폼 순서: 날짜(달력 선택) → 거래처(한성무역/신영석재/화암석재/민은석재/건성석재 + 직접) → 석번·석종이름 → 마감 → 두께 → 구분 → 컬러(블랙/그레이/백색/노랑/주황/레드) → 규격 폭(600~900폭 + 직접) → 작업지(산지/내주(청도)/하문/국내) → 통화($ 달러·수입 / 원 ₩·국내) + 단위(/M2 헤베당, /M 미터당, /개 개당, /1파렛트) + 단가 → 견적문의 업체 + 물량 → 기타 메모 → 닫기/저장
+- 원본 목록은 건수 많은 그룹부터 보였음(602 포천석 8건 · 거래처 2곳, 앙골라블랙 5건, 해남고흥석 3건 …)
+
+### 영상으로 확정 못 한 것 (현재 가정)
+| 항목 | 현재 구현 |
+|---|---|
+| 카드 ▾ 버튼 동작 | 상세 펼침 + 수정/복사/삭제 |
+| 최저가 비교에 두께·마감 포함 여부 | 포함 안 함. 필터로 좁히면 동일 조건 비교 |
+| 카드 좌측 스트립 의미 | 기록 컬러 |
+| 거래처 칩이 전체 업체 목록인지 | 기본 5개 + 사용자 입력 자동 추가 |
+| 기존 데이터 양·이관 원본 | 미확인. 이관 안 함 |
+| 기기 간 공유 필요 여부 | 미확인. 로컬 전용 |
+
+---
+
+## 8. 배포·전달 방식 (사용자 선호)
+
+- GitHub Pages. 기존 앱은 `forhide/Stone-Quotation` 저장소에서 사용자 대신 AI가 직접 커밋·푸시하고, 매 업데이트마다 **사이트 링크 + 단일 index.html**을 함께 전달하는 방식
+- 이 앱용 저장소는 아직 없음(예: `forhide/Stone-Price-Table` 신규 생성 필요)
+- 올릴 파일: `npm run build` 후 `dist/` 안 6개를 저장소 루트에
+- 아이콘·manifest·sw를 바꿨으면 `public/sw.js`의 `CACHE` 버전을 올릴 것
+- iOS 주의: Safari 탭과 홈 화면 앱은 저장소가 분리됨 → 사용자에게 한쪽만 쓰라고 안내, 이동은 백업/가져오기
+
+## 9. 작업 규칙
+
+- 한국어 UI 문구는 현장 용어 유지. 임의로 표준어/영어로 바꾸지 말 것
+- 가격은 항상 number로 저장, 통화·단위가 다른 값끼리 비교·합산 금지
+- 실데이터처럼 보이는 시드 자동 삽입 금지
+- AI/유료 API, 불필요한 서버 추가 금지
+- 변경 후 `npm run build` 무오류 확인, 가능하면 모바일 뷰포트로 동작 확인
+- 사용자는 코드를 읽지 않으므로 변경 결과를 화면 기준으로 짧게 설명

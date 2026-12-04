@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Currency, PriceUnit, StonePriceRecord } from '../types';
+import { COLORS, CURRENCIES, FINISHES, PRICE_UNITS, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS } from '../options';
+import { isDuplicate, normalizeThickness, normalizeWidth, parsePrice, parseQuantity, todayISO, uuid } from '../utils';
+import { db } from '../db';
+import ChipField from './ChipField';
+import { alertDialog, confirmDialog } from './Dialog';
+
+interface Props {
+  /** mode=edit 이면 기존 id 유지, copy 면 값만 복사해 새 기록 */
+  initial: StonePriceRecord | null;
+  mode: 'new' | 'edit' | 'copy';
+  allRecords: StonePriceRecord[];
+  onClose: () => void;
+  onSaved: (msg: string) => void;
+}
+
+interface Draft {
+  date: string;
+  vendor: string;
+  stoneNumber: string;
+  stoneName: string;
+  finish: string;
+  thickness: string;
+  stoneType: string;
+  color: string;
+  width: string;
+  workLocation: string;
+  currency: Currency;
+  priceUnit: PriceUnit;
+  price: string;
+  quotationCompany: string;
+  quantity: string;
+  memo: string;
+}
+
+function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
+  if (!r)
+    return {
+      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: '',
+      workLocation: '', currency: 'USD', priceUnit: 'M2', price: '', quotationCompany: '', quantity: '', memo: '',
+    };
+  return {
+    date: mode === 'copy' ? todayISO() : r.date,
+    vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
+    stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, currency: r.currency, priceUnit: r.priceUnit,
+    price: String(r.price), quotationCompany: r.quotationCompany,
+    quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit}` : String(r.quantity),
+    memo: r.memo,
+  };
+}
+
+type Errors = Partial<Record<'date' | 'vendor' | 'stone' | 'price', string>>;
+
+export default function RecordForm({ initial, mode, allRecords, onClose, onSaved }: Props) {
+  const [d, setD] = useState<Draft>(() => toDraft(initial, mode));
+  const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const errKey: Partial<Record<keyof Draft, keyof Errors>> = { date: 'date', vendor: 'vendor', stoneNumber: 'stone', stoneName: 'stone', price: 'price' };
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    setD((p) => ({ ...p, [k]: v }));
+    const ek = errKey[k];
+    if (ek) setErrors((e) => (e[ek] ? { ...e, [ek]: undefined } : e));
+  };
+
+  // 기존 데이터에 쓰인 사용자 값도 칩으로 노출
+  const vendorOptions = useMemo(() => {
+    const extra = [...new Set(allRecords.map((r) => r.vendor.trim()).filter(Boolean))].filter((v) => !VENDORS.includes(v));
+    return [...VENDORS, ...extra];
+  }, [allRecords]);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  const pricePreview = (() => {
+    const n = parsePrice(d.price);
+    if (n === null) return '';
+    const unit = PRICE_UNITS.find((u) => u.value === d.priceUnit)?.suffix ?? '';
+    return (d.currency === 'USD' ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : n.toLocaleString('ko-KR') + '원') + unit;
+  })();
+
+  async function save() {
+    const errs: Errors = {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) errs.date = '날짜를 입력하세요.';
+    if (!d.vendor.trim()) errs.vendor = '거래처를 선택하거나 입력하세요.';
+    if (!d.stoneNumber.trim() && !d.stoneName.trim()) errs.stone = '석번 또는 석종이름 중 하나는 입력하세요.';
+    const price = parsePrice(d.price);
+    if (price === null) errs.price = d.price.trim() ? '가격은 숫자로 입력하세요. (예: 27, 45,000)' : '단가를 입력하세요.';
+    setErrors(errs);
+    const firstKey = Object.keys(errs)[0];
+    if (firstKey) {
+      document.getElementById('f-' + firstKey)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const q = parseQuantity(d.quantity);
+    const now = new Date().toISOString();
+    const rec: StonePriceRecord = {
+      id: mode === 'edit' && initial ? initial.id : uuid(),
+      date: d.date,
+      vendor: d.vendor.trim(),
+      stoneNumber: d.stoneNumber.trim(),
+      stoneName: d.stoneName.trim(),
+      finish: d.finish.split('/').map((x) => x.trim()).filter(Boolean).join('/'),
+      thickness: normalizeThickness(d.thickness),
+      stoneType: d.stoneType.trim(),
+      color: d.color.trim(),
+      width: normalizeWidth(d.width),
+      workLocation: d.workLocation.trim(),
+      currency: d.currency,
+      price: price!,
+      priceUnit: d.priceUnit,
+      quotationCompany: d.quotationCompany.trim(),
+      quantity: q.quantity,
+      quantityUnit: q.unit,
+      memo: d.memo.trim(),
+      createdAt: mode === 'edit' && initial ? initial.createdAt : now,
+      updatedAt: now,
+    };
+
+    const dup = allRecords.find((r) => r.id !== rec.id && isDuplicate(rec, r));
+    if (dup && !(await confirmDialog('같은 날짜·거래처·석번·두께·마감·폭 기록이 이미 있습니다.\n그래도 저장할까요?', { title: '중복 기록', okText: '저장' }))) return;
+
+    setSaving(true);
+    try {
+      await db.records.put(rec);
+      onSaved(mode === 'edit' ? '수정했습니다' : '저장했습니다');
+    } catch (e) {
+      await alertDialog((e as Error).message, { title: '저장 실패' });
+      setSaving(false);
+    }
+  }
+
+  const title = mode === 'edit' ? '단가 수정' : mode === 'copy' ? '단가 추가 (복사)' : '새 단가 추가';
+
+  return (
+    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="sheet-head">
+          <h2>{title}</h2>
+          <button type="button" className="btn-ghost sm" onClick={onClose}>
+            × 닫기
+          </button>
+        </div>
+
+        <div className="sheet-body" ref={bodyRef}>
+          <div className={'field' + (errors.date ? ' has-error' : '')} id="f-date">
+            <label className="field-label" htmlFor="in-date">날짜</label>
+            <div className="row">
+              <input id="in-date" ref={dateRef} type="date" className="input grow" value={d.date} onChange={(e) => set('date', e.target.value)} />
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => {
+                  const el = dateRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+                  try {
+                    el?.showPicker?.();
+                  } catch {
+                    el?.focus();
+                  }
+                  if (!el?.showPicker) el?.focus();
+                }}
+              >
+                📅 달력 선택
+              </button>
+            </div>
+            {errors.date && <div className="field-error">{errors.date}</div>}
+          </div>
+
+          <ChipField fieldId="f-vendor" label="거래처" options={vendorOptions} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
+
+          <div className={'field' + (errors.stone ? ' has-error' : '')} id="f-stone">
+            <div className="two">
+              <div>
+                <label className="field-label" htmlFor="in-no">석번</label>
+                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onChange={(e) => set('stoneNumber', e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="in-name">석종이름</label>
+                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onChange={(e) => set('stoneName', e.target.value)} />
+              </div>
+            </div>
+            {errors.stone && <div className="field-error">{errors.stone}</div>}
+          </div>
+
+          <ChipField label="마감" options={FINISHES} value={d.finish} onChange={(v) => set('finish', v)} custom multi />
+          <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
+          <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
+          <ChipField label="컬러" options={COLORS.map((c) => c.value)} value={d.color} onChange={(v) => set('color', v)} />
+          <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
+          <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
+
+          <div className={'field' + (errors.price ? ' has-error' : '')} id="f-price">
+            <div className="field-label">단가 · 통화 &amp; 단위</div>
+            <div className="chips">
+              {CURRENCIES.map((c) => (
+                <button key={c.value} type="button" className={'chip' + (d.currency === c.value ? ' on solid' : '')} aria-pressed={d.currency === c.value} onClick={() => set('currency', c.value)}>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="chips">
+              {PRICE_UNITS.map((u) => (
+                <button key={u.value} type="button" className={'chip' + (d.priceUnit === u.value ? ' on solid' : '')} aria-pressed={d.priceUnit === u.value} onClick={() => set('priceUnit', u.value)}>
+                  {u.label}
+                </button>
+              ))}
+            </div>
+            <input
+              className="input"
+              aria-label="단가"
+              inputMode="decimal"
+              value={d.price}
+              placeholder="예: 27 또는 45,000 (위에서 통화·단위 선택)"
+              onChange={(e) => set('price', e.target.value)}
+            />
+            {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
+            {errors.price && <div className="field-error">{errors.price}</div>}
+          </div>
+
+          <div className="field">
+            <div className="two">
+              <div>
+                <label className="field-label" htmlFor="in-qc">견적문의 업체</label>
+                <input id="in-qc" className="input" value={d.quotationCompany} placeholder="예: 에이치디자인" onChange={(e) => set('quotationCompany', e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="in-qty">물량</label>
+                <input id="in-qty" className="input" value={d.quantity} placeholder="숫자만 써도 M2 (예: 1180)" onChange={(e) => set('quantity', e.target.value)} />
+              </div>
+            </div>
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="in-memo">기타 메모</label>
+            <textarea id="in-memo" className="input" rows={3} value={d.memo} placeholder="참고 사항" onChange={(e) => set('memo', e.target.value)} />
+          </div>
+        </div>
+
+        <div className="sheet-foot">
+          <button type="button" className="btn-outline" onClick={onClose}>
+            닫기
+          </button>
+          <button type="button" className="btn-primary" onClick={save} disabled={saving}>
+            {saving ? '저장 중…' : '저장'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

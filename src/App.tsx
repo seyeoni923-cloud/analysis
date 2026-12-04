@@ -1,0 +1,265 @@
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from './db';
+import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
+import { COLORS, FILTER_THICKNESSES, FINISHES, STONE_TYPES, UNASSIGNED, WORK_LOCATIONS } from './options';
+import { groupRecords, lowestIds, matchesFilters, matchesSearch, splitFinish } from './utils';
+import RecordCard from './components/RecordCard';
+import RecordForm from './components/RecordForm';
+import Settings from './components/Settings';
+import { DialogHost, confirmDialog } from './components/Dialog';
+
+type FormState = { mode: 'new' | 'edit' | 'copy'; record: StonePriceRecord | null } | null;
+
+function uniq(base: string[], extra: string[]): string[] {
+  const out = [...base];
+  for (const e of extra) if (e && !out.includes(e)) out.push(e);
+  return out;
+}
+
+export default function App() {
+  const records = useLiveQuery(() => db.records.toArray(), []);
+  const all = useMemo(() => records ?? [], [records]);
+
+  const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormState>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimer = useRef<number>();
+
+  const toast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMsg(''), 2200);
+  }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  const setF = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters((p) => ({ ...p, [k]: p[k] === v ? '' : v }));
+
+  // 필터 선택지: 기본값 + 실제 데이터에 있는 사용자 입력값
+  const thicknessOpts = useMemo(() => uniq(FILTER_THICKNESSES, all.map((r) => r.thickness)), [all]);
+  const finishOpts = useMemo(() => uniq(FINISHES, all.flatMap((r) => splitFinish(r.finish))), [all]);
+  const workOpts = useMemo(() => [...uniq(WORK_LOCATIONS, all.map((r) => r.workLocation.trim())), UNASSIGNED], [all]);
+  const typeOpts = useMemo(() => uniq(STONE_TYPES, all.map((r) => r.stoneType.trim())), [all]);
+  const vendorOpts = useMemo(() => {
+    const cnt = new Map<string, number>();
+    all.forEach((r) => r.vendor.trim() && cnt.set(r.vendor.trim(), (cnt.get(r.vendor.trim()) ?? 0) + 1));
+    return [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => v);
+  }, [all]);
+
+  const filtered = useMemo(() => all.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [all, filters, deferredQuery]);
+  const groups = useMemo(() => groupRecords(filtered), [filtered]);
+
+  const panelCount = [filters.workLocation, filters.vendor, filters.stoneType].filter(Boolean).length;
+  const activeCount = Object.values(filters).filter(Boolean).length + (query.trim() ? 1 : 0);
+  const resetAll = () => {
+    setFilters(EMPTY_FILTERS);
+    setQuery('');
+  };
+
+  async function del(r: StonePriceRecord) {
+    const name = [r.stoneNumber, r.stoneName].filter(Boolean).join(' ');
+    if (!(await confirmDialog(`${name} · ${r.vendor} 기록을 삭제할까요?`, { okText: '삭제', danger: true }))) return;
+    await db.records.delete(r.id);
+    setOpenId(null);
+    toast('삭제했습니다');
+  }
+
+  return (
+    <div className="app">
+      <header className="top">
+        <h1>
+          <span className="logo" aria-hidden="true">🪨</span>석재 단가표
+        </h1>
+        <div className="top-actions">
+          <button type="button" className="icon-btn" aria-label="데이터 관리 (백업·내보내기)" onClick={() => setSettingsOpen(true)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path fill="currentColor" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.43-2.53a7.8 7.8 0 0 0 0-1.94l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.68-.98l-.38-2.65A.5.5 0 0 0 14 2h-4a.5.5 0 0 0-.49.42l-.38 2.65c-.6.25-1.17.58-1.68.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65a7.8 7.8 0 0 0 0 1.94l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.13.22.39.31.61.22l2.49-1c.51.4 1.08.73 1.68.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.6-.25 1.17-.58 1.68-.98l2.49 1c.22.09.48 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65Z" />
+            </svg>
+          </button>
+          <button type="button" className="btn-primary sm" onClick={() => setForm({ mode: 'new', record: null })}>
+            + 단가 추가
+          </button>
+        </div>
+      </header>
+
+      <section className="controls">
+        <div className="color-row">
+          <span className="mini-label">컬러</span>
+          <button type="button" className={'chip sm' + (!filters.color ? ' on solid' : '')} onClick={() => setFilters((p) => ({ ...p, color: '' }))}>
+            전체
+          </button>
+          {COLORS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              className={'swatch' + (filters.color === c.value ? ' on' : '')}
+              style={{ background: c.hex }}
+              aria-label={c.label}
+              title={c.label}
+              aria-pressed={filters.color === c.value}
+              onClick={() => setF('color', c.value)}
+            />
+          ))}
+        </div>
+
+        <div className="search-row">
+          <label className="search">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+              <path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="석번(602), 석종이름(포천석), 거래처, 작업" aria-label="검색" enterKeyHint="search" />
+            {query && (
+              <button type="button" className="clear" aria-label="검색어 지우기" onClick={() => setQuery('')}>
+                ×
+              </button>
+            )}
+          </label>
+          <button type="button" className={'filter-btn' + (panelOpen ? ' on' : '')} aria-expanded={panelOpen} onClick={() => setPanelOpen((v) => !v)}>
+            필터{panelCount > 0 && <span className="badge">{panelCount}</span>} <span aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div className="two selects">
+          <div>
+            <label className="mini-label" htmlFor="sel-th">두께</label>
+            <select id="sel-th" className={'select' + (filters.thickness ? ' active' : '')} value={filters.thickness} onChange={(e) => setFilters((p) => ({ ...p, thickness: e.target.value }))}>
+              <option value="">전체 두께</option>
+              {thicknessOpts.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mini-label" htmlFor="sel-fi">마감</label>
+            <select id="sel-fi" className={'select' + (filters.finish ? ' active' : '')} value={filters.finish} onChange={(e) => setFilters((p) => ({ ...p, finish: e.target.value }))}>
+              <option value="">전체 마감</option>
+              {finishOpts.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {panelOpen && (
+          <div className="panel">
+            <FilterRow label="작업지" options={workOpts} value={filters.workLocation} onPick={(v) => setF('workLocation', v)} onAll={() => setFilters((p) => ({ ...p, workLocation: '' }))} />
+            <FilterRow label="거래처" options={vendorOpts} value={filters.vendor} onPick={(v) => setF('vendor', v)} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} emptyText="등록된 거래처 없음" />
+            <FilterRow label="구분" options={typeOpts} value={filters.stoneType} onPick={(v) => setF('stoneType', v)} onAll={() => setFilters((p) => ({ ...p, stoneType: '' }))} />
+          </div>
+        )}
+
+        {activeCount > 0 && all.length > 0 && (
+          <div className="result-bar">
+            <span>
+              결과 <b>{filtered.length}</b>건 / 전체 {all.length}건
+            </span>
+            <button type="button" className="link" onClick={resetAll}>
+              필터 초기화
+            </button>
+          </div>
+        )}
+      </section>
+
+      <main className="list">
+        {records === undefined ? (
+          <div className="empty">불러오는 중…</div>
+        ) : all.length === 0 ? (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true">🪨</div>
+            <div className="empty-title">아직 등록된 단가가 없습니다</div>
+            <div className="empty-text">「+ 단가 추가」로 첫 단가를 기록하거나, 백업 파일을 가져오세요.</div>
+            <div className="empty-actions">
+              <button type="button" className="btn-primary" onClick={() => setForm({ mode: 'new', record: null })}>
+                + 단가 추가
+              </button>
+              <button type="button" className="btn-outline" onClick={() => setSettingsOpen(true)}>
+                백업 가져오기 · 샘플
+              </button>
+            </div>
+          </div>
+        ) : groups.length === 0 ? (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true">🔍</div>
+            <div className="empty-title">조건에 맞는 단가가 없습니다</div>
+            <div className="empty-text">검색어나 필터를 바꿔 보세요.</div>
+            <div className="empty-actions">
+              <button type="button" className="btn-primary" onClick={resetAll}>
+                필터 초기화
+              </button>
+            </div>
+          </div>
+        ) : (
+          groups.map((g) => {
+            const low = lowestIds(g.records);
+            return (
+              <section key={g.key} className="group">
+                <div className="group-head">
+                  <h2>{g.title}</h2>
+                  <span>
+                    {g.records.length}건 · 거래처 {g.vendorCount}곳
+                  </span>
+                </div>
+                {g.records.map((r) => (
+                  <RecordCard
+                    key={r.id}
+                    r={r}
+                    lowest={low.has(r.id)}
+                    open={openId === r.id}
+                    onToggle={() => setOpenId((cur) => (cur === r.id ? null : r.id))}
+                    onEdit={() => setForm({ mode: 'edit', record: r })}
+                    onCopy={() => setForm({ mode: 'copy', record: r })}
+                    onDelete={() => del(r)}
+                  />
+                ))}
+              </section>
+            );
+          })
+        )}
+      </main>
+
+      {form && (
+        <RecordForm
+          key={(form.record?.id ?? 'new') + form.mode}
+          initial={form.record}
+          mode={form.mode}
+          allRecords={all}
+          onClose={() => setForm(null)}
+          onSaved={(msg) => {
+            setForm(null);
+            toast(msg);
+          }}
+        />
+      )}
+      {settingsOpen && <Settings records={all} onClose={() => setSettingsOpen(false)} toast={toast} />}
+      <DialogHost />
+      <div className={'toast' + (toastMsg ? ' show' : '')} role="status" aria-live="polite">
+        {toastMsg}
+      </div>
+    </div>
+  );
+}
+
+function FilterRow({ label, options, value, onPick, onAll, emptyText }: { label: string; options: string[]; value: string; onPick: (v: string) => void; onAll: () => void; emptyText?: string }) {
+  return (
+    <div className="frow">
+      <span className="mini-label">{label}</span>
+      <div className="chips scroll">
+        <button type="button" className={'chip sm' + (!value ? ' on solid' : '')} onClick={onAll}>
+          전체
+        </button>
+        {options.length === 0 && emptyText && <span className="muted sm">{emptyText}</span>}
+        {options.map((o) => (
+          <button key={o} type="button" className={'chip sm' + (value === o ? ' on solid' : '')} aria-pressed={value === o} onClick={() => onPick(o)}>
+            {o}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
