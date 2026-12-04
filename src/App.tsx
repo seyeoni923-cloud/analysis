@@ -7,11 +7,32 @@ import { GROUP_SORTS, ITEM_SORTS, daysSince, getLastBackup, groupRecords, lowest
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
-import { DialogHost, confirmDialog } from './components/Dialog';
+import PricePickSheet, { buyUrl, canBuy } from './components/BuySheet';
+import { DialogHost, alertDialog, confirmDialog } from './components/Dialog';
 
 type FormState = { mode: 'new' | 'edit' | 'copy'; record: StonePriceRecord | null } | null;
 
 const SORT_KEY = 'stone-price-table:sort';
+// 원가계산 화면을 다녀와도 검색·필터·스크롤이 유지되도록 (이번 실행 동안만)
+const VIEW_KEY = 'stone-price-table:view';
+interface ViewState { query: string; filters: Filters; panelOpen: boolean; openId: string | null; scrollY: number }
+function loadView(): ViewState | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null');
+    return v && typeof v.query === 'string' && v.filters ? { ...v, filters: { ...EMPTY_FILTERS, ...v.filters } } : null;
+  } catch {
+    return null;
+  }
+}
+/** 계산기(calc.html)에 담아 둔 항목 수 */
+function calcItemCount(): number {
+  try {
+    const st = JSON.parse(localStorage.getItem('stone-calc:state') ?? 'null');
+    return Array.isArray(st?.items) ? st.items.length : 0;
+  } catch {
+    return 0;
+  }
+}
 function loadSort(): { group: GroupSort; item: ItemSort } {
   try {
     const v = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null');
@@ -32,13 +53,38 @@ export default function App() {
   const records = useLiveQuery(() => db.records.toArray(), []);
   const all = useMemo(() => records ?? [], [records]);
 
-  const [query, setQuery] = useState('');
+  const [view0] = useState(loadView);
+  const [query, setQuery] = useState(view0?.query ?? '');
   const deferredQuery = useDeferredValue(query);
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>(view0?.filters ?? EMPTY_FILTERS);
+  const [panelOpen, setPanelOpen] = useState(view0?.panelOpen ?? false);
+  const [openId, setOpenId] = useState<string | null>(view0?.openId ?? null);
+  const [calcCount, setCalcCount] = useState(calcItemCount);
+
+  // 화면 상태 저장 (계산기로 갔다 와도 그대로)
+  const viewRef = useRef({ query, filters, panelOpen, openId });
+  viewRef.current = { query, filters, panelOpen, openId };
+  useEffect(() => {
+    const saveView = () => {
+      try {
+        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...viewRef.current, scrollY: window.scrollY }));
+      } catch {
+        /* 무시 */
+      }
+    };
+    const onShow = () => setCalcCount(calcItemCount());
+    window.addEventListener('pagehide', saveView);
+    window.addEventListener('pageshow', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      window.removeEventListener('pagehide', saveView);
+      window.removeEventListener('pageshow', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, []);
   const [form, setForm] = useState<FormState>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [buying, setBuying] = useState<StonePriceRecord | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [sort, setSort] = useState(loadSort);
   const [lastBackup, setLastBackupState] = useState(getLastBackup);
@@ -80,6 +126,12 @@ export default function App() {
 
   const filtered = useMemo(() => all.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [all, filters, deferredQuery]);
   const groups = useMemo(() => groupRecords(filtered, sort.group, sort.item), [filtered, sort]);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (scrolled.current || records === undefined) return;
+    scrolled.current = true;
+    if (view0?.scrollY) requestAnimationFrame(() => window.scrollTo(0, view0.scrollY));
+  }, [records, view0]);
   const showBackupNag = !backupDismissed && needsBackup(all, lastBackup);
 
   const panelCount = [filters.workLocation, filters.vendor, filters.stoneType].filter(Boolean).length;
@@ -99,6 +151,16 @@ export default function App() {
 
   return (
     <div className="app">
+      <nav className="mode-toggle" aria-label="화면 전환">
+        <div className="seg" role="tablist">
+          <a href="./index.html" role="tab" aria-selected="true" className="on" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            단가표
+          </a>
+          <a href="./calc.html" role="tab" aria-selected="false">
+            원가계산{calcCount > 0 && <span className="cnt">{calcCount}</span>}
+          </a>
+        </div>
+      </nav>
       <header className="top">
         <h1>
           <span className="logo" aria-hidden="true">🪨</span>석재 단가표
@@ -278,6 +340,12 @@ export default function App() {
                     onEdit={() => setForm({ mode: 'edit', record: r })}
                     onCopy={() => setForm({ mode: 'copy', record: r })}
                     onDelete={() => del(r)}
+                    onBuy={() => {
+                      if (!canBuy(r)) {
+                        alertDialog('구매원가 계산기는 달러(USD) 헤베당·미터당·개당 단가만 계산합니다.\n원화·파렛트 단가는 넘길 수 없어요.', { title: '계산기로 넘길 수 없는 단가' });
+                      } else if (r.extraPrices?.length) setBuying(r);
+                      else window.location.href = buyUrl(r, r.price);
+                    }}
                   />
                 ))}
               </section>
@@ -300,6 +368,7 @@ export default function App() {
         />
       )}
       {settingsOpen && <Settings records={all} onClose={() => setSettingsOpen(false)} toast={toast} />}
+      {buying && <PricePickSheet key={buying.id} r={buying} onClose={() => setBuying(null)} />}
       <DialogHost />
       <div className={'toast' + (toastMsg ? ' show' : '')} role="status" aria-live="polite">
         {toastMsg}

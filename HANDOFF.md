@@ -222,11 +222,22 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 
 ---
 
+## 7-1. 원가계산 연동 (2026-12-04)
+
+- `public/calc.html` = 사용자의 「석재 구매원가 계산기」(stone_v73.html) 사본. 원본 계산 로직은 그대로 두고, 맨 위 `<head>` PWA 부분(자체 manifest·sw 등록)만 단가표 것으로 교체, 맨 아래 「석재 단가표 연동」 스크립트 추가
+- 두 화면 맨 위 토글 **[단가표 | 원가계산]** (index.html ↔ calc.html 페이지 이동). 원가계산 탭 숫자 = 계산기 항목 목록 수
+- 단가표 카드 상세 → 「🧮 구매원가 계산하기」 → `calc.html#buy=<JSON>` (`src/components/BuySheet.tsx`의 `buyUrl`). 단가가 여러 개면 먼저 단가 선택 창. 원화·파렛트 단가는 안내만 하고 안 넘김
+- calc.html이 받으면: 두께(40-50T→45)·단가·단가단위(M2→헤베당, M→미터당, EA→개당)·폭·도착 항구(운송경로 끝이 인천/평택/광주)·항목명 채우고 **수량 칸만 비워 커서**. 미터당은 헤베로 입력(미터×폭)
+- 계산기 상태(모든 입력칸, unitType, loadMode, overweightMode, items, nextItemId)는 localStorage `stone-calc:state`에 저장·복원 → 다녀와도 항목 목록 유지. 「새 계산」 버튼으로 초기화
+- 수량을 넣고 「＋ 항목 목록에 추가」 없이 토글로 단가표에 가면 자동으로 목록에 담김(dirty 플래그). 항목 추가 시 단가 단위 드롭다운을 항목에도 반영(원본은 항상 /㎡로 담았음)
+- 단가표의 검색·필터·펼친 카드·스크롤은 sessionStorage `stone-price-table:view`에 저장 → 계산기 다녀와도 유지
+- 계산기 원본을 새 버전으로 바꿀 땐: 새 파일의 `<!-- PWA -->` 블록 교체 + 현재 calc.html 맨 아래 연동 블록(`<!-- ───── 석재 단가표 연동`부터 `</script>`까지) 옮겨 붙이기. 연동 코드는 계산기의 전역 함수/변수(setUnitType, addCurrentToItems, renderItems, calc, items, unitType 등) 이름에 의존
+
 ## 8. 배포·전달 방식 (사용자 선호)
 
 - GitHub Pages. 기존 앱은 `forhide/Stone-Quotation` 저장소에서 사용자 대신 AI가 직접 커밋·푸시하고, 매 업데이트마다 **사이트 링크 + 단일 index.html**을 함께 전달하는 방식
 - 이 앱용 저장소는 아직 없음(예: `forhide/Stone-Price-Table` 신규 생성 필요)
-- 올릴 파일: `npm run build` 후 `dist/` 안 6개를 저장소 루트에
+- 올릴 파일: `npm run build` 후 `dist/` 안 7개(calc.html 포함)를 gh-pages 브랜치 루트에
 - 아이콘·manifest·sw를 바꿨으면 `public/sw.js`의 `CACHE` 버전을 올릴 것
 - iOS 주의: Safari 탭과 홈 화면 앱은 저장소가 분리됨 → 사용자에게 한쪽만 쓰라고 안내, 이동은 백업/가져오기
 

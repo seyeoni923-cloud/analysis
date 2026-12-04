@@ -10,9 +10,10 @@ interface Props {
   onEdit: () => void;
   onCopy: () => void;
   onDelete: () => void;
+  onBuy: () => void;
 }
 
-export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, onDelete }: Props) {
+export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, onDelete, onBuy }: Props) {
   const strip = colorHex(r.color) ?? '#1d3b8a';
   const sub = [r.vendor, r.workLocation, r.route].filter(Boolean).join(' · ');
   const spec = [[r.finish.replace(/\//g, '/'), r.thickness].filter(Boolean).join(' '), r.width].filter(Boolean).join(' · ') || '규격 미입력';
@@ -46,6 +47,7 @@ export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, 
             {r.quantity != null && (<><dt>물량</dt><dd>{r.quantity.toLocaleString('ko-KR')} {r.quantityUnit}</dd></>)}
             {r.memo && (<><dt>메모</dt><dd className="pre">{r.memo}</dd></>)}
           </dl>
+          <button type="button" className="btn-primary block buy-btn" onClick={onBuy}>🧮 구매원가 계산하기</button>
           <div className="pcard-actions">
             <button type="button" className="btn-outline sm" onClick={onEdit}>수정</button>
             <button type="button" className="btn-outline sm" onClick={onCopy}>복사해서 추가</button>
