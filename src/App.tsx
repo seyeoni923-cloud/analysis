@@ -242,7 +242,7 @@ export default function App() {
                 + 단가 추가
               </button>
               <button type="button" className="btn-outline" onClick={() => setSettingsOpen(true)}>
-                백업 가져오기 · 샘플
+                백업 가져오기 · 기본 데이터
               </button>
             </div>
           </div>

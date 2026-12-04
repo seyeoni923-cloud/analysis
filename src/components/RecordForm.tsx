@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
 import { COLORS, CURRENCIES, FINISHES, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS } from '../options';
-import { isDuplicate, normalizeThickness, normalizeWidth, parsePrice, parseQuantity, todayISO, uuid } from '../utils';
+import { formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, todayISO, uuid } from '../utils';
 import { db } from '../db';
 import ChipField from './ChipField';
 import { alertDialog, confirmDialog } from './Dialog';
@@ -45,7 +45,7 @@ function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
     date: mode === 'copy' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
     stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
-    price: String(r.price), quotationCompany: r.quotationCompany,
+    price: [r.price, ...(r.extraPrices ?? [])].join(' / '), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit}` : String(r.quantity),
     memo: r.memo,
   };
@@ -85,10 +85,10 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
   }, []);
 
   const pricePreview = (() => {
-    const n = parsePrice(d.price);
-    if (n === null) return '';
-    const unit = PRICE_UNITS.find((u) => u.value === d.priceUnit)?.suffix ?? '';
-    return (d.currency === 'USD' ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : n.toLocaleString('ko-KR') + '원') + unit;
+    const list = parsePriceList(d.price);
+    if (list === null) return '';
+    const [price, ...extraPrices] = list;
+    return formatRecordPrice({ price, extraPrices, currency: d.currency, priceUnit: d.priceUnit });
   })();
 
   async function save() {
@@ -96,8 +96,8 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) errs.date = '날짜를 입력하세요.';
     if (!d.vendor.trim()) errs.vendor = '거래처를 선택하거나 입력하세요.';
     if (!d.stoneNumber.trim() && !d.stoneName.trim()) errs.stone = '석번 또는 석종이름 중 하나는 입력하세요.';
-    const price = parsePrice(d.price);
-    if (price === null) errs.price = d.price.trim() ? '가격은 숫자로 입력하세요. (예: 27, 45,000)' : '단가를 입력하세요.';
+    const prices = parsePriceList(d.price);
+    if (prices === null) errs.price = d.price.trim() ? '가격은 숫자로 입력하세요. (예: 27, 45,000, 여러 개는 53 / 64)' : '단가를 입력하세요.';
     setErrors(errs);
     const firstKey = Object.keys(errs)[0];
     if (firstKey) {
@@ -121,7 +121,8 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       workLocation: d.workLocation.trim(),
       route: d.route.trim().replace(/\s*[-~→>]\s*/g, '-'),
       currency: d.currency,
-      price: price!,
+      price: prices![0],
+      extraPrices: prices!.slice(1),
       priceUnit: d.priceUnit,
       quotationCompany: d.quotationCompany.trim(),
       quantity: q.quantity,
@@ -200,7 +201,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
           <ChipField label="컬러" options={COLORS.map((c) => c.value)} value={d.color} onChange={(v) => set('color', v)} />
-          <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
+          <ChipField label="규격 (폭·각)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routeOptions} value={d.route} onChange={(v) => set('route', v)} custom placeholder="예: 하문-인천" />
 
@@ -225,10 +226,11 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
               aria-label="단가"
               inputMode="decimal"
               value={d.price}
-              placeholder="예: 27 또는 45,000 (위에서 통화·단위 선택)"
+              placeholder="예: 27, 45,000 · 여러 단가는 53 / 64 / 74.5"
               onChange={(e) => set('price', e.target.value)}
             />
             {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
+            <div className="field-hint-line">길이 구간별·보수 여부처럼 단가가 여러 개면 「/」로 나눠 입력하고, 구분은 메모에 적어 주세요. 최저가 비교는 첫 번째 단가로 합니다.</div>
             {errors.price && <div className="field-error">{errors.price}</div>}
           </div>
 

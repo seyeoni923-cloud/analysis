@@ -1,5 +1,6 @@
 import type { Currency, Filters, PriceUnit, StonePriceRecord } from './types';
 import { PRICE_UNITS, UNASSIGNED } from './options';
+import { isUntouchedSeed } from './seed';
 
 export function uuid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -23,6 +24,14 @@ export function parsePrice(input: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** "53 / 64 / 74.5", "$17/$18" → [53, 64, 74.5]. 하나라도 숫자가 아니면 null */
+export function parsePriceList(input: string): number[] | null {
+  const parts = input.split('/').map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const nums = parts.map(parsePrice);
+  return nums.every((n): n is number => n !== null) ? nums : null;
+}
+
 /** "1180" → {1180,'M2'}, "120M" → {120,'M'}, "30개" → {30,'개'} */
 export function parseQuantity(input: string): { quantity: number | null; unit: string } {
   const s = input.trim();
@@ -43,6 +52,12 @@ export function formatPrice(price: number, currency: Currency, unit?: PriceUnit)
       ? '$' + price.toLocaleString('en-US', { maximumFractionDigits: 2 })
       : price.toLocaleString('ko-KR', { maximumFractionDigits: 0 }) + '원';
   return unit ? base + unitSuffix(unit) : base;
+}
+
+/** 기록의 모든 단가 표시: "$53 / $64 / $74.5/M2" */
+export function formatRecordPrice(r: Pick<StonePriceRecord, 'price' | 'extraPrices' | 'currency' | 'priceUnit'>): string {
+  const all = [r.price, ...(r.extraPrices ?? [])];
+  return all.map((p) => formatPrice(p, r.currency)).join(' / ') + unitSuffix(r.priceUnit);
 }
 
 /** 숫자만 입력된 두께/폭은 단위 접미사 자동 부착 */
@@ -231,6 +246,7 @@ export function parseBackup(text: string): StonePriceRecord[] {
       id: typeof r.id === 'string' && r.id ? r.id : uuid(),
       currency: r.currency,
       price,
+      extraPrices: Array.isArray(r.extraPrices) ? (r.extraPrices as unknown[]).filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : [],
       priceUnit: r.priceUnit as PriceUnit,
       quantity: typeof q === 'number' && Number.isFinite(q) ? q : null,
       quantityUnit: (rec.quantityUnit as string) || 'M2',
@@ -245,11 +261,11 @@ function csvCell(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(폭)', '작업지', '운송경로', '통화', '단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
+const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(폭)', '작업지', '운송경로', '통화', '단가', '추가단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
 
 export function toCSV(records: StonePriceRecord[]): string {
   const rows = records.map((r) =>
-    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.workLocation, r.route, r.currency, r.price, unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
+    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
       .map(csvCell)
       .join(',')
   );
@@ -321,6 +337,7 @@ const CSV_ALIASES: Record<string, string[]> = {
   route: ['운송경로', '경로', '운송'],
   currency: ['통화'],
   price: ['단가', '가격'],
+  extraPrices: ['추가단가'],
   priceUnit: ['가격단위', '단위'],
   quotationCompany: ['견적문의업체', '견적문의', '견적업체'],
   quantity: ['물량', '수량'],
@@ -378,8 +395,9 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
     if (!get('vendor')) throw new Error(`${line}행의 거래처가 비어 있습니다.`);
     if (!get('stoneNumber') && !get('stoneName')) throw new Error(`${line}행에 석번 또는 석종이름이 없습니다.`);
     const rawPrice = get('price');
-    const price = parsePrice(rawPrice);
-    if (price === null) throw new Error(`${line}행의 단가가 숫자가 아닙니다. (${rawPrice || '빈칸'})`);
+    const prices = parsePriceList([rawPrice, get('extraPrices')].filter(Boolean).join('/'));
+    if (prices === null) throw new Error(`${line}행의 단가가 숫자가 아닙니다. (${rawPrice || '빈칸'})`);
+    const [price, ...extraPrices] = prices;
     const currency = normCurrency(get('currency'), rawPrice);
     if (!currency) throw new Error(`${line}행의 통화가 올바르지 않습니다. (USD 또는 KRW)`);
     const priceUnit = normUnit(get('priceUnit'));
@@ -401,6 +419,7 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
       route: get('route'),
       currency,
       price,
+      extraPrices,
       priceUnit,
       quotationCompany: get('quotationCompany'),
       quantity: q.quantity,
@@ -414,7 +433,7 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
 
 /** 같은 조건 + 같은 가격 기록이 이미 있으면 true (CSV 재가져오기 시 중복 방지) */
 export function isSameEntry(a: StonePriceRecord, b: StonePriceRecord): boolean {
-  return isDuplicate(a, b) && a.currency === b.currency && a.priceUnit === b.priceUnit && a.price === b.price;
+  return isDuplicate(a, b) && a.currency === b.currency && a.priceUnit === b.priceUnit && a.price === b.price && (a.extraPrices ?? []).join('/') === (b.extraPrices ?? []).join('/');
 }
 
 /** iPhone: 공유 시트(파일 저장) 우선, 그 외 일반 다운로드 */
@@ -484,7 +503,7 @@ export function daysSince(iso: string): number {
 /** 백업 알림이 필요한지: 기록이 있고, 백업한 적 없거나 오래됐고, 그 뒤로 바뀐 기록이 있을 때 */
 export function needsBackup(records: StonePriceRecord[], info: BackupInfo | null): boolean {
   if (!records.length) return false;
-  const real = records.filter((r) => !r.memo.startsWith('[샘플]'));
+  const real = records.filter((r) => !r.memo.startsWith('[샘플]') && !isUntouchedSeed(r));
   if (!real.length) return false;
   if (!info) return true;
   if (daysSince(info.at) < BACKUP_REMIND_DAYS) return false;

@@ -1,20 +1,20 @@
 import type { Currency, PriceUnit } from './types';
 
-export const VENDORS = ['한성무역', '신영석재', '화암석재', '민은석재', '건성석재'];
+export const VENDORS = ['한성무역', '신영석재', '화암석재', '민은석재', '건성석재', '알래스카타일앤석재/타이거석재'];
 
-export const FINISHES = ['연마', '버너', '버너브러쉬', '혼드', '잔다듬', '샌딩', '잔다듬브러쉬', '샌딩브러쉬', '레더', '자연면'];
+export const FINISHES = ['연마', '버너', '버너브러쉬', '혼드', '잔다듬', '샌딩', '잔다듬브러쉬', '샌딩브러쉬', '레더', '자연면', '무광'];
 
 export const THICKNESSES = ['20T', '30T', '40T', '50T'];
 export const FILTER_THICKNESSES = ['20T', '30T', '40T', '50T', '40-50T'];
 
 export const STONE_TYPES = ['화강석', '대리석', '라임스톤'];
 
-export const WIDTHS = ['600폭', '700폭', '800폭', '900폭'];
+export const WIDTHS = ['600폭', '700폭', '800폭', '900폭', '200각', '500각'];
 
 export const WORK_LOCATIONS = ['산지', '내주(청도)', '하문', '국내'];
 export const UNASSIGNED = '미지정';
 
-export const ROUTES = ['하문-인천', '위방-평택'];
+export const ROUTES = ['하문-인천', '위방-평택', '청도-평택', '연태-평택'];
 
 /** value = 저장값(폼 칩 이름), label = 메인 화면 칩 이름(툴팁), hex = 칩/스트립 색 */
 export const COLORS: { value: string; label: string; hex: string }[] = [

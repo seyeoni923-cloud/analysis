@@ -90,7 +90,8 @@ interface StonePriceRecord {
   workLocation: string;    // 산지/내주(청도)/하문/국내/사용자값. 빈값 = 미지정
   route: string;           // 운송 경로 '하문-인천' (v2). 빈값 허용
   currency: 'USD' | 'KRW';
-  price: number;           // 항상 숫자
+  price: number;           // 항상 숫자. 대표(첫 번째) 단가 = 최저가 비교·정렬 기준
+  extraPrices: number[];   // 추가 단가 (v3). '$53 / $64 / $74.5' → price 53, extraPrices [64, 74.5]. 구간 설명은 memo
   priceUnit: 'M2' | 'M' | 'EA' | 'PALLET';   // 표시: /M2 /M /개 /1파렛트
   quotationCompany: string;// 견적문의 업체
   quantity: number | null;
@@ -102,7 +103,7 @@ interface StonePriceRecord {
 ```
 
 Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
-현재 Dexie **v2** (v1 → v2: 기존 기록에 `route: ''` 채움, 인덱스 변경 없음). **스키마를 또 바꾸면 `db.version(3)`으로 올리고 upgrade 함수 작성. 기존 사용자 데이터 손실 금지.**
+현재 Dexie **v3** (v1→v2: `route: ''`, v2→v3: `extraPrices: []` 채움, 인덱스 변경 없음). **스키마를 또 바꾸면 `db.version(4)`로 올리고 upgrade 함수 작성. 기존 사용자 데이터 손실 금지.**
 
 백업 JSON 형식:
 ```json
@@ -184,7 +185,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 ### 개선 후보 (사용자 확인 전, 우선순위 미정)
 - [x] `window.confirm/alert` → 앱 내 다이얼로그 컴포넌트 (2026-12-04)
 - [x] 그룹 내 정렬 옵션(가격순/날짜순), 그룹 정렬 옵션 (2026-12-04)
-- [ ] 한 기록에 여러 가격 (영상에 `$53 / $64 / $74.5/M2` 같은 카드 있음) — 지금은 단일 숫자
+- [x] 한 기록에 여러 가격 (2026-12-04, DB v3). 단가 칸에 `53 / 64 / 74.5` 입력, 카드에 `$53 / $64 / $74.5/M2`. CSV는 `추가단가` 열(`64/74.5`)
 - [x] 운송 경로 필드 (2026-12-04, DB v2)
 - [ ] 메인 거래처 필터 축약 표시(원본: 한성/신영/화암/기타)
 - [x] 마지막 백업 날짜 표시 + 오래되면 백업 알림 (2026-12-04, 14일)
@@ -233,7 +234,8 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 
 - 한국어 UI 문구는 현장 용어 유지. 임의로 표준어/영어로 바꾸지 말 것
 - 가격은 항상 number로 저장, 통화·단위가 다른 값끼리 비교·합산 금지
-- 실데이터처럼 보이는 시드 자동 삽입 금지
+- 시드: 사용자 요청으로 **실데이터 45건(`src/seed.ts`, 2026-12-04 기준 Pickle 데이터)을 기본 데이터로 내장**. 첫 실행 + DB 비어 있을 때만 자동 삽입(localStorage `stone-price-table:seeded`), 전체 삭제 후엔 재삽입 안 함. 설정 「기본 데이터 다시 넣기」= 없는 id(seed-001…)만 추가. 손대지 않은 시드는 백업 알림 대상 아님. 구분·컬러는 원본에 없어 비어 있음. **저장소·배포 사이트가 공개라 이 단가가 공개됨(사용자 확인 후 배포)**
+- 그 밖의 가짜 샘플 자동 삽입 금지 (`sample.ts`는 현재 버튼 없음, 미사용)
 - AI/유료 API, 불필요한 서버 추가 금지
 - 변경 후 `npm run build` 무오류 확인, 가능하면 모바일 뷰포트로 동작 확인
 - 사용자는 코드를 읽지 않으므로 변경 결과를 화면 기준으로 짧게 설명

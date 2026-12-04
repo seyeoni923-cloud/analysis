@@ -1,6 +1,6 @@
 import type { StonePriceRecord } from '../types';
 import { colorHex } from '../options';
-import { formatPrice } from '../utils';
+import { formatRecordPrice } from '../utils';
 
 interface Props {
   r: StonePriceRecord;
@@ -32,7 +32,7 @@ export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, 
       </div>
       <div className="pcard-main" onClick={onToggle}>
         <div className="pcard-spec">{spec}</div>
-        <div className="pcard-price">{formatPrice(r.price, r.currency, r.priceUnit)}</div>
+        <div className="pcard-price">{formatRecordPrice(r)}</div>
       </div>
 
       {open && (

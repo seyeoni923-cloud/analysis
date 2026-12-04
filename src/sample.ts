@@ -36,6 +36,7 @@ export function buildSampleRecords(): StonePriceRecord[] {
     route: workLocation === '하문' ? '하문-인천' : '',
     currency: 'USD',
     price,
+    extraPrices: [],
     priceUnit: 'M2',
     quotationCompany: '',
     quantity: null,

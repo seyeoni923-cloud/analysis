@@ -15,7 +15,8 @@ export interface StonePriceRecord {
   workLocation: string; // 작업지
   route: string; // 운송 경로 "하문-인천" (v2 추가, 없으면 '')
   currency: Currency;
-  price: number;
+  price: number; // 대표 단가(첫 번째). 최저가 비교·정렬 기준
+  extraPrices: number[]; // 추가 단가 (v3). '$53 / $64 / $74.5' → price 53, extraPrices [64, 74.5]
   priceUnit: PriceUnit;
   quotationCompany: string; // 견적문의 업체
   quantity: number | null;

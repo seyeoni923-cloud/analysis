@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { StonePriceRecord } from './types';
+import { buildSeedRecords } from './seed';
 
 class StoneDB extends Dexie {
   records!: Table<StonePriceRecord, string>;
@@ -16,10 +17,40 @@ class StoneDB extends Dexie {
           if (typeof r.route !== 'string') r.route = '';
         })
       );
+    // v3: 한 기록에 여러 단가(길이 구간별·보수 여부 등). 기존 기록은 빈 배열
+    this.version(3)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx.table('records').toCollection().modify((r: Partial<StonePriceRecord>) => {
+          if (!Array.isArray(r.extraPrices)) r.extraPrices = [];
+        })
+      );
   }
 }
 
 export const db = new StoneDB();
+
+const SEEDED_KEY = 'stone-price-table:seeded';
+
+/** 처음 실행 + DB가 비어 있을 때만 기본 데이터 45건 삽입. 사용자가 전체 삭제한 뒤에는 다시 넣지 않음 */
+export async function seedIfEmpty() {
+  try {
+    if (localStorage.getItem(SEEDED_KEY)) return;
+    if ((await db.records.count()) === 0) await db.records.bulkAdd(buildSeedRecords());
+    localStorage.setItem(SEEDED_KEY, new Date().toISOString());
+  } catch {
+    /* localStorage 불가 환경 등은 무시 */
+  }
+}
+
+/** 기본 데이터 중 지금 없는 것만 추가. 추가한 건수 반환 */
+export async function restoreSeed(): Promise<number> {
+  const seed = buildSeedRecords();
+  const have = new Set(await db.records.where('id').anyOf(seed.map((r) => r.id)).primaryKeys());
+  const missing = seed.filter((r) => !have.has(r.id));
+  if (missing.length) await db.records.bulkAdd(missing);
+  return missing.length;
+}
 
 /** 브라우저에 "지우지 말아 달라"고 요청 (지원 브라우저에서만 효과) */
 export async function requestPersistentStorage() {

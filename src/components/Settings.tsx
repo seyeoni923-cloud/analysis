@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { StonePriceRecord } from '../types';
-import { db } from '../db';
+import { db, restoreSeed } from '../db';
 import { BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
-import { buildSampleRecords } from '../sample';
 import { alertDialog, confirmDialog } from './Dialog';
 
 interface Props {
@@ -124,17 +123,17 @@ export default function Settings({ records, onClose, toast }: Props) {
             type="button"
             className="btn-outline block"
             onClick={async () => {
-              if (!(await confirmDialog('예시 기록 11건을 추가합니다. (메모에 [샘플] 표시)\n계속할까요?', { okText: '추가' }))) return;
-              await db.records.bulkPut(buildSampleRecords());
-              toast('샘플 데이터를 넣었습니다');
+              if (!(await confirmDialog('기본 데이터(2026-12-04 기준 45건) 중 지금 목록에 없는 것만 다시 추가합니다.\n수정해 둔 기록은 그대로 둡니다. 계속할까요?', { okText: '추가' }))) return;
+              const n = await restoreSeed();
+              toast(n ? `기본 데이터 ${n}건을 다시 넣었습니다` : '기본 데이터가 이미 모두 있습니다');
             }}
           >
-            샘플 데이터 넣기
+            기본 데이터 다시 넣기
           </button>
+          {records.some((r) => r.memo.startsWith('[샘플]')) && (
           <button
             type="button"
             className="btn-outline block"
-            disabled={!records.some((r) => r.memo.startsWith('[샘플]'))}
             onClick={async () => {
               const ids = records.filter((r) => r.memo.startsWith('[샘플]')).map((r) => r.id);
               if (!(await confirmDialog(`샘플 기록 ${ids.length}건을 삭제할까요?`, { okText: '삭제', danger: true }))) return;
@@ -144,6 +143,7 @@ export default function Settings({ records, onClose, toast }: Props) {
           >
             샘플 데이터만 지우기
           </button>
+          )}
           <button
             type="button"
             className="btn-danger block"

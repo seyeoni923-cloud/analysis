@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
-import { requestPersistentStorage } from './db';
+import { requestPersistentStorage, seedIfEmpty } from './db';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -11,6 +11,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 );
 
 requestPersistentStorage();
+seedIfEmpty();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !import.meta.env.DEV) {
   window.addEventListener('load', () => {
