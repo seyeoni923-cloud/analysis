@@ -4,7 +4,7 @@
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 
 const out = process.argv[2] ?? 'fx.json';
-const UA = { 'User-Agent': 'Mozilla/5.0 (stone-price-table rate fetcher)', Origin: 'https://seyeoni923-cloud.github.io' };
+const UA = { 'User-Agent': 'Mozilla/5.0 (stone-price-table rate fetcher)' };
 const num = (s) => Number(String(s ?? '').replace(/,/g, ''));
 
 async function json(url) {
@@ -17,7 +17,7 @@ async function json(url) {
 async function fromNaver() {
   const [info, prices] = await Promise.all([
     json('https://api.stock.naver.com/marketindex/exchange/FX_USDKRW').catch(() => null),
-    json('https://api.stock.naver.com/marketindex/exchange/FX_USDKRW/prices?page=1&pageSize=1'),
+    json('https://api.stock.naver.com/marketindex/exchange/FX_USDKRW/prices?page=1&pageSize=2'),
   ]);
   const p = Array.isArray(prices) ? prices[0] : null;
   const rate = num(p?.sendValue);
