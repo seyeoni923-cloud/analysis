@@ -1,0 +1,42 @@
+# 1시간마다 하나은행 USD 「송금 보낼 때」 환율을 받아 사이트(gh-pages)의 fx.json에 저장.
+# 원가계산 화면이 이 파일을 읽어 환율 칸 아래에 표시한다. (브라우저에서 은행 시세를 직접 못 불러오기 때문)
+name: 송금환율 갱신
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: fx
+  cancel-in-progress: false
+jobs:
+  fx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 환율 받기
+        run: node scripts/fetch-fx.mjs site/fx.json
+      - name: 바뀌었으면 사이트에 저장
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 받아온 시각만 바뀐 경우는 저장 안 함 (환율·고시 시각이 같으면 건너뜀)
+          if git ls-files --error-unmatch fx.json >/dev/null 2>&1 && ! git diff -U0 -- fx.json | grep -qE '^[-+] +"(rate|base|quotedAt)"'; then
+            echo "변동 없음"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fx.json
+          git commit -m "송금환율 갱신 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "Pages 빌드 요청 실패(자동 빌드에 맡김)"

@@ -1,7 +1,7 @@
 // 석재 단가표 service worker — 앱 셸 오프라인 캐시
 // 화면(HTML)은 network-first: 온라인이면 항상 최신 버전, 오프라인이면 캐시로 실행.
 // 데이터는 IndexedDB에 있으므로 여기서 다루지 않는다.
-const CACHE = 'stone-price-table-v6';
+const CACHE = 'stone-price-table-v7';
 const SHELL = ['./', './index.html', './calc.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -19,6 +19,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // 송금환율 파일은 항상 새로 받음 (캐시 안 함)
+  if (new URL(req.url).pathname.endsWith('/fx.json')) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(

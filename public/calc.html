@@ -401,6 +401,22 @@
               return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
                 .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error(r.status); return r.json(); });
             }
+            function hm(iso) {
+              var d = new Date(iso); if (isNaN(d)) return '';
+              var k = new Date(d.getTime() + 9 * 3600e3); // 한국 시각
+              var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+              return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + p2(k.getUTCHours()) + ':' + p2(k.getUTCMinutes());
+            }
+            // 1) 사이트에 1시간마다 저장되는 은행 고시값 (GitHub Actions: .github/workflows/fx.yml)
+            function saved() {
+              return get('./fx.json?t=' + Date.now()).then(function (d) {
+                if (!(d && d.rate > 0)) throw new Error('no data');
+                var at = d.quotedAt || d.fetchedAt;
+                var ageH = (Date.now() - new Date(d.fetchedAt || at).getTime()) / 3600e3;
+                if (!(ageH < 72)) throw new Error('stale'); // 3일 넘게 갱신이 멈췄으면 쓰지 않음
+                return { rate: d.rate, base: d.base, label: '송금 보낼 때', src: (d.provider || '은행') + ' ' + hm(at) + ' 고시', remit: true, old: ageH > 3 };
+              });
+            }
             function remit() {
               return get('https://quotation-api-cdn.dunamu.com/v1/forex/recent?codes=FRX.KRWUSD').then(function (j) {
                 var d = Array.isArray(j) ? j[0] : null;
@@ -426,13 +442,13 @@
               var same = Math.abs(Number(inp.value) - Math.round(r.rate * 100) / 100) < 0.005;
               box.innerHTML =
                 '<span class="fx-text"><b class="fx-label' + (r.remit ? '' : ' ref') + '">' + r.label + '</b> <b class="fx-rate">' + fmt(r.rate) + '원</b>' +
-                '<small> · ' + r.src + (r.remit && r.base ? ' · 기준 ' + fmt(r.base) : '') + (r.remit ? '' : ' · 송금환율을 못 불러와 대신 표시') + '</small></span>' +
+                '<small> · ' + r.src + (r.remit && r.base ? ' · 기준 ' + fmt(r.base) : '') + (r.remit ? '' : ' · 송금환율을 못 불러와 대신 표시') + (r.old ? ' · 갱신이 몇 시간 늦어짐' : '') + '</small></span>' +
                 '<button type="button" class="fx-btn apply" data-act="apply"' + (same ? ' disabled' : '') + '>' + (same ? '적용됨' : '적용') + '</button>' +
                 '<button type="button" class="fx-btn" data-act="reload" aria-label="새로고침">↻</button>';
             }
             function load() {
               render('loading');
-              remit().catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
+              saved().catch(remit).catch(basic).then(function (r) { last = r; render(); }, function () { render('error'); });
             }
             box.addEventListener('click', function (e) {
               var b = e.target.closest('button'); if (!b) return;
