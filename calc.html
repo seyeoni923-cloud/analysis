@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -2271,7 +2271,13 @@ document.addEventListener('keydown', e => {
   .qty-ask-label { color: #b45309 !important; font-weight: 700 !important; }
   .add-ask { box-shadow: 0 0 0 3px #f59e0b; }
   .mode-toggle .seg .cnt[hidden] { display: none; }
-  @media (max-width: 768px) { .mode-toggle { margin: -12px -12px 12px; padding-left: 12px; padding-right: 12px; } }
+  @media (max-width: 768px) { .mode-toggle { margin: -12px -8px 12px; padding-left: 8px; padding-right: 8px; } }
+  @media (max-width: 400px) { .mode-toggle { margin: -10px -6px 10px; padding-left: 6px; padding-right: 6px; } }
+  /* 가로로 넘치는 요소가 있으면 iOS 사파리가 화면 전체를 넓혀 PC 레이아웃이 나옴 → 넘침 차단 */
+  html, body { max-width: 100%; overflow-x: hidden; }
+  /* 그리드 칸이 안쪽 표(항목 목록 min-width 600px) 때문에 넓어지지 않게 */
+  .grid > *, .card, .field { min-width: 0; }
+  #items-card > div, #multi-result-card > div { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 </style>
 <script>
 (function () {
