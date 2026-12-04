@@ -8,6 +8,14 @@ class StoneDB extends Dexie {
     this.version(1).stores({
       records: 'id, date, vendor, stoneNumber, stoneName, updatedAt',
     });
+    // v2: 운송 경로(route) 필드 추가. 인덱스 변경 없음, 기존 기록에 빈 값 채움
+    this.version(2)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx.table('records').toCollection().modify((r: Partial<StonePriceRecord>) => {
+          if (typeof r.route !== 'string') r.route = '';
+        })
+      );
   }
 }
 

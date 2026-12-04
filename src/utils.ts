@@ -64,7 +64,7 @@ export function splitFinish(f: string): string[] {
 export function matchesSearch(r: StonePriceRecord, q: string): boolean {
   const query = q.trim().toLowerCase();
   if (!query) return true;
-  const hay = [r.stoneNumber, r.stoneName, r.vendor, r.workLocation, r.finish, r.thickness, r.stoneType, r.width, r.quotationCompany, r.memo]
+  const hay = [r.stoneNumber, r.stoneName, r.vendor, r.workLocation, r.route, r.finish, r.thickness, r.stoneType, r.width, r.quotationCompany, r.memo]
     .join(' ')
     .toLowerCase();
   // 공백으로 나눈 단어 모두 포함(AND)
@@ -99,7 +99,36 @@ export function groupKey(r: StonePriceRecord): string {
   return `${r.stoneNumber.trim()}|${r.stoneName.trim()}`;
 }
 
-export function groupRecords(records: StonePriceRecord[]): StoneGroup[] {
+export type GroupSort = 'count' | 'recent' | 'name';
+export type ItemSort = 'date' | 'price';
+
+export const GROUP_SORTS: { value: GroupSort; label: string }[] = [
+  { value: 'count', label: '건수 많은 순' },
+  { value: 'recent', label: '최근 등록 순' },
+  { value: 'name', label: '석번·이름 순' },
+];
+export const ITEM_SORTS: { value: ItemSort; label: string }[] = [
+  { value: 'date', label: '날짜 최신순' },
+  { value: 'price', label: '단가 낮은순' },
+];
+
+const CUR_ORDER: Record<string, number> = { USD: 0, KRW: 1 };
+const UNIT_ORDER: Record<string, number> = { M2: 0, M: 1, EA: 2, PALLET: 3 };
+
+/** 그룹 안 정렬. 가격순은 같은 통화·단위끼리 묶어서 낮은 가격부터 (환산 비교 안 함) */
+export function sortItems(recs: StonePriceRecord[], by: ItemSort): StonePriceRecord[] {
+  const byDate = (a: StonePriceRecord, b: StonePriceRecord) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt);
+  if (by === 'date') return [...recs].sort(byDate);
+  return [...recs].sort(
+    (a, b) =>
+      (CUR_ORDER[a.currency] ?? 9) - (CUR_ORDER[b.currency] ?? 9) ||
+      (UNIT_ORDER[a.priceUnit] ?? 9) - (UNIT_ORDER[b.priceUnit] ?? 9) ||
+      a.price - b.price ||
+      byDate(a, b)
+  );
+}
+
+export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort = 'count', itemSort: ItemSort = 'date'): StoneGroup[] {
   const map = new Map<string, StonePriceRecord[]>();
   for (const r of records) {
     const k = groupKey(r);
@@ -109,18 +138,20 @@ export function groupRecords(records: StonePriceRecord[]): StoneGroup[] {
   }
   const groups: StoneGroup[] = [];
   for (const [key, recs] of map) {
-    recs.sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
-    const first = recs[0];
+    const sorted = sortItems(recs, itemSort);
+    const first = sorted[0];
     groups.push({
       key,
       title: [first.stoneNumber.trim(), first.stoneName.trim()].filter(Boolean).join(' ') || '(이름 없음)',
-      records: recs,
+      records: sorted,
       vendorCount: new Set(recs.map((r) => r.vendor.trim())).size,
-      latest: recs.reduce((m, r) => (r.updatedAt > m ? r.updatedAt : m), ''),
+      latest: recs.reduce((m, r) => { const k = r.date + 'T' + r.updatedAt; return k > m ? k : m; }, ''),
     });
   }
-  // 건수 많은 순 → 석번/이름 순
-  groups.sort((a, b) => b.records.length - a.records.length || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const byName = (a: StoneGroup, b: StoneGroup) => a.title.localeCompare(b.title, 'ko', { numeric: true });
+  if (groupSort === 'count') groups.sort((a, b) => b.records.length - a.records.length || byName(a, b));
+  else if (groupSort === 'recent') groups.sort((a, b) => b.latest.localeCompare(a.latest) || byName(a, b));
+  else groups.sort(byName);
   return groups;
 }
 
@@ -168,7 +199,7 @@ export function toBackupJSON(records: StonePriceRecord[]): string {
   return JSON.stringify({ app: BACKUP_APP_ID, version: 1, exportedAt: new Date().toISOString(), count: records.length, records }, null, 2);
 }
 
-const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'workLocation', 'quotationCompany', 'quantityUnit', 'memo'] as const;
+const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'workLocation', 'route', 'quotationCompany', 'quantityUnit', 'memo'] as const;
 
 /** 백업 JSON 검증 + 정규화. 문제 있으면 throw(Error 메시지는 한국어) */
 export function parseBackup(text: string): StonePriceRecord[] {
@@ -214,19 +245,181 @@ function csvCell(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(폭)', '작업지', '운송경로', '통화', '단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
+
 export function toCSV(records: StonePriceRecord[]): string {
-  const head = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(폭)', '작업지', '통화', '단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
   const rows = records.map((r) =>
-    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.workLocation, r.currency, r.price, unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
+    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.workLocation, r.route, r.currency, r.price, unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
       .map(csvCell)
       .join(',')
   );
   // BOM → 엑셀에서 한글 깨짐 방지. 석번은 그대로(문자열) — 엑셀에서 숫자로 보일 수 있음
-  return '﻿' + [head.join(','), ...rows].join('\r\n');
+  return '\uFEFF' + [CSV_HEAD.join(','), ...rows].join('\r\n');
+}
+
+// ───── CSV 가져오기 (엑셀 → CSV 저장한 파일, 이 앱이 내보낸 CSV) ─────
+
+/** 파일 바이트 → 문자열. UTF-8로 깨지면 엑셀 기본 CSV(CP949/EUC-KR)로 다시 읽음 */
+export function decodeText(buf: ArrayBuffer): string {
+  const utf8 = new TextDecoder('utf-8').decode(buf);
+  if (!utf8.includes('\uFFFD')) return utf8.replace(/^\uFEFF/, '');
+  try {
+    return new TextDecoder('euc-kr').decode(buf).replace(/^\uFEFF/, '');
+  } catch {
+    return utf8;
+  }
+}
+
+/** RFC4180 CSV 파서 (따옴표·줄바꿈 포함 셀 지원). 구분자는 쉼표, 탭 파일이면 탭 */
+export function parseCSVRows(text: string): string[][] {
+  const firstLine = text.slice(0, text.search(/\r?\n|$/));
+  const sep = firstLine.includes('\t') && !firstLine.includes(',') ? '\t' : ',';
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else q = false;
+      } else cell += c;
+    } else if (c === '"' && cell === '') q = true;
+    else if (c === sep) {
+      row.push(cell);
+      cell = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+}
+
+/** 머리글 이름(공백 무시) → 필드. 엑셀에서 쓰던 비슷한 이름도 허용 */
+const CSV_ALIASES: Record<string, string[]> = {
+  date: ['날짜', '일자', '견적일'],
+  vendor: ['거래처', '업체'],
+  stoneNumber: ['석번', '석번호'],
+  stoneName: ['석종이름', '석종', '석재명', '석재'],
+  finish: ['마감', '가공'],
+  thickness: ['두께'],
+  stoneType: ['구분', '종류'],
+  color: ['컬러', '색상'],
+  width: ['규격(폭)', '규격', '폭'],
+  workLocation: ['작업지', '작업'],
+  route: ['운송경로', '경로', '운송'],
+  currency: ['통화'],
+  price: ['단가', '가격'],
+  priceUnit: ['가격단위', '단위'],
+  quotationCompany: ['견적문의업체', '견적문의', '견적업체'],
+  quantity: ['물량', '수량'],
+  quantityUnit: ['물량단위', '수량단위'],
+  memo: ['메모', '비고', '기타메모'],
+};
+
+function normDate(v: string): string | null {
+  const m = v.trim().match(/^(\d{2,4})[-./년\s]+(\d{1,2})[-./월\s]+(\d{1,2})일?$/);
+  if (!m) return null;
+  const y = m[1].length === 2 ? '20' + m[1] : m[1];
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function normUnit(v: string): PriceUnit | null {
+  const s = v.trim().replace(/^\//, '').replace(/\s/g, '').toLowerCase();
+  if (!s || /^(m2|㎡|헤베|헤베당|평방미터)$/.test(s)) return 'M2';
+  if (/^(m|미터|미터당)$/.test(s)) return 'M';
+  if (/^(개|ea|개당|장)$/.test(s)) return 'EA';
+  if (/^(1?파렛트|팔레트|pallet|plt)$/.test(s)) return 'PALLET';
+  return null;
+}
+
+function normCurrency(v: string, price: string): Currency | null {
+  const s = v.trim().toUpperCase();
+  if (s === 'USD' || s === '$' || s === '달러') return 'USD';
+  if (s === 'KRW' || s === '원' || s === '₩' || s === '원화') return 'KRW';
+  if (!s) return /[₩원]/.test(price) ? 'KRW' : 'USD';
+  return null;
+}
+
+/** CSV 텍스트 → 기록 목록. 문제 있으면 "N행의 ○○" 형태 한국어 에러로 throw */
+export function parseCSVRecords(text: string): StonePriceRecord[] {
+  const rows = parseCSVRows(text);
+  if (rows.length < 2) throw new Error('CSV에 머리글과 데이터 행이 필요합니다.');
+  const head = rows[0].map((h) => h.replace(/\s/g, ''));
+  const col: Partial<Record<string, number>> = {};
+  for (const [field, names] of Object.entries(CSV_ALIASES)) {
+    const idx = head.findIndex((h) => names.includes(h));
+    if (idx >= 0) col[field] = idx;
+  }
+  const missing = [['date', '날짜'], ['vendor', '거래처'], ['price', '단가']].filter(([f]) => col[f] === undefined).map(([, n]) => n);
+  if (col.stoneNumber === undefined && col.stoneName === undefined) missing.push('석번 또는 석종이름');
+  if (missing.length) throw new Error(`머리글에 ${missing.join(', ')} 열이 없습니다.\n첫 줄에 날짜, 거래처, 석번, 석종이름, 단가 같은 열 이름을 넣어 주세요.`);
+
+  const now = new Date().toISOString();
+  return rows.slice(1).map((cells, i) => {
+    const line = i + 2;
+    const get = (f: string) => (col[f] === undefined ? '' : (cells[col[f]!] ?? '').trim());
+    const date = normDate(get('date'));
+    if (!date) throw new Error(`${line}행의 날짜가 올바르지 않습니다. (예: 2026-12-04)`);
+    if (!get('vendor')) throw new Error(`${line}행의 거래처가 비어 있습니다.`);
+    if (!get('stoneNumber') && !get('stoneName')) throw new Error(`${line}행에 석번 또는 석종이름이 없습니다.`);
+    const rawPrice = get('price');
+    const price = parsePrice(rawPrice);
+    if (price === null) throw new Error(`${line}행의 단가가 숫자가 아닙니다. (${rawPrice || '빈칸'})`);
+    const currency = normCurrency(get('currency'), rawPrice);
+    if (!currency) throw new Error(`${line}행의 통화가 올바르지 않습니다. (USD 또는 KRW)`);
+    const priceUnit = normUnit(get('priceUnit'));
+    if (!priceUnit) throw new Error(`${line}행의 가격단위가 올바르지 않습니다. (/M2, /M, /개, /1파렛트)`);
+    const qRaw = get('quantity');
+    const q = parseQuantity(qRaw + (qRaw && get('quantityUnit') && /^[\d.,\s]+$/.test(qRaw) ? get('quantityUnit') : ''));
+    return {
+      id: uuid(),
+      date,
+      vendor: get('vendor'),
+      stoneNumber: get('stoneNumber'),
+      stoneName: get('stoneName'),
+      finish: splitFinish(get('finish')).join('/'),
+      thickness: normalizeThickness(get('thickness')),
+      stoneType: get('stoneType'),
+      color: get('color'),
+      width: normalizeWidth(get('width')),
+      workLocation: get('workLocation'),
+      route: get('route'),
+      currency,
+      price,
+      priceUnit,
+      quotationCompany: get('quotationCompany'),
+      quantity: q.quantity,
+      quantityUnit: q.unit,
+      memo: get('memo'),
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+}
+
+/** 같은 조건 + 같은 가격 기록이 이미 있으면 true (CSV 재가져오기 시 중복 방지) */
+export function isSameEntry(a: StonePriceRecord, b: StonePriceRecord): boolean {
+  return isDuplicate(a, b) && a.currency === b.currency && a.priceUnit === b.priceUnit && a.price === b.price;
 }
 
 /** iPhone: 공유 시트(파일 저장) 우선, 그 외 일반 다운로드 */
-export async function saveFile(content: string, filename: string, mime: string) {
+/** 저장(또는 공유) 완료 시 true, 사용자가 취소하면 false */
+export async function saveFile(content: string, filename: string, mime: string): Promise<boolean> {
   const blob = new Blob([content], { type: mime });
   const file = new File([blob], filename, { type: mime });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
@@ -234,9 +427,9 @@ export async function saveFile(content: string, filename: string, mime: string) 
   if (isIOS && nav.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: filename });
-      return;
+      return true;
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
+      if ((e as Error).name === 'AbortError') return false;
     }
   }
   const url = URL.createObjectURL(blob);
@@ -247,10 +440,53 @@ export async function saveFile(content: string, filename: string, mime: string) 
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
 }
 
 export function stamp(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+// ───── 마지막 백업 기록 (이 기기 localStorage) ─────
+
+const BACKUP_KEY = 'stone-price-table:lastBackup';
+export const BACKUP_REMIND_DAYS = 14;
+
+export interface BackupInfo {
+  at: string; // ISO
+  count: number;
+}
+
+export function getLastBackup(): BackupInfo | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null');
+    return v && typeof v.at === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastBackup(count: number) {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), count }));
+    window.dispatchEvent(new Event('stone-backup'));
+  } catch {
+    /* 저장 불가 환경은 무시 */
+  }
+}
+
+export function daysSince(iso: string): number {
+  return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+}
+
+/** 백업 알림이 필요한지: 기록이 있고, 백업한 적 없거나 오래됐고, 그 뒤로 바뀐 기록이 있을 때 */
+export function needsBackup(records: StonePriceRecord[], info: BackupInfo | null): boolean {
+  if (!records.length) return false;
+  const real = records.filter((r) => !r.memo.startsWith('[샘플]'));
+  if (!real.length) return false;
+  if (!info) return true;
+  if (daysSince(info.at) < BACKUP_REMIND_DAYS) return false;
+  return real.some((r) => r.updatedAt > info.at) || real.length !== info.count;
 }

@@ -199,3 +199,20 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .dlg-actions { display: flex; gap: 8px; margin-top: 18px; }
 .dlg-actions > button { flex: 1; }
 .btn-danger.solid { background: var(--red); border-color: var(--red); color: #fff; }
+
+/* 정렬 */
+.sort-row { display: flex; align-items: center; gap: 8px; }
+.sort-row .mini-label { width: auto; }
+.select.sm { height: 36px; font-size: 14px; font-weight: 600; flex: 1; min-width: 0; }
+
+/* 백업 알림 */
+.nag { background: #fff7e6; border: 1px solid #f5d08a; border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; color: #5b3d00; }
+.nag-text { word-break: keep-all; }
+.nag-actions { display: flex; gap: 6px; }
+.nag-actions .btn-ghost { color: #7a5a14; }
+
+/* 설정: 마지막 백업 */
+.backup-when { font-size: 13px; color: var(--sub); margin-top: 6px; }
+.backup-when.warn { color: #b45309; font-weight: 600; }
+.import-skip { font-size: 13px; color: var(--sub); }
+.note.sm-note { font-size: 13px; color: var(--sub); background: #f9fafb; border-color: var(--line); margin-top: 8px; }

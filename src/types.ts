@@ -13,6 +13,7 @@ export interface StonePriceRecord {
   color: string; // 컬러
   width: string; // 규격(폭) "800폭"
   workLocation: string; // 작업지
+  route: string; // 운송 경로 "하문-인천" (v2 추가, 없으면 '')
   currency: Currency;
   price: number;
   priceUnit: PriceUnit;

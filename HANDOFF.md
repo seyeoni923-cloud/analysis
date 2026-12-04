@@ -88,6 +88,7 @@ interface StonePriceRecord {
   color: string;           // 블랙/그레이/백색/노랑/주황/레드
   width: string;           // '800폭'
   workLocation: string;    // 산지/내주(청도)/하문/국내/사용자값. 빈값 = 미지정
+  route: string;           // 운송 경로 '하문-인천' (v2). 빈값 허용
   currency: 'USD' | 'KRW';
   price: number;           // 항상 숫자
   priceUnit: 'M2' | 'M' | 'EA' | 'PALLET';   // 표시: /M2 /M /개 /1파렛트
@@ -101,7 +102,7 @@ interface StonePriceRecord {
 ```
 
 Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
-**스키마를 바꾸면 `db.version(2)`로 올리고 upgrade 함수 작성. 기존 사용자 데이터 손실 금지.**
+현재 Dexie **v2** (v1 → v2: 기존 기록에 `route: ''` 채움, 인덱스 변경 없음). **스키마를 또 바꾸면 `db.version(3)`으로 올리고 upgrade 함수 작성. 기존 사용자 데이터 손실 금지.**
 
 백업 JSON 형식:
 ```json
@@ -124,10 +125,10 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 중복 경고: date+vendor+stoneNumber+stoneName+thickness+finish+width 동일 시 `confirm` 후 저장 가능
 
 ### 목록
-- 그룹 키 `stoneNumber|stoneName`, 제목 `"602 포천석"`. 정렬: 건수 내림차순 → 이름(ko, numeric)
-- 그룹 내 정렬: 날짜 최신순 → updatedAt
+- 그룹 키 `stoneNumber|stoneName`, 제목 `"602 포천석"`
+- 정렬 select 2개(검색창 아래, localStorage `stone-price-table:sort`에 기억): 묶음 = 건수 많은 순(기본)/최근 등록 순/석번·이름 순, 묶음 안 = 날짜 최신순(기본)/단가 낮은순(같은 통화·단위끼리 묶은 뒤 낮은 가격부터, 환산 없음)
 - 헤더 우측 `N건 · 거래처 M곳`
-- 카드: 보조줄 `거래처 · 작업지 · ★ 최저가`, 본문 `마감 두께 · 폭`, 우측 파란 굵은 가격
+- 카드: 보조줄 `거래처 · 작업지 · 운송경로 · ★ 최저가`, 본문 `마감 두께 · 폭`, 우측 파란 굵은 가격
 - 카드 좌측 4px 스트립 = 기록 컬러 hex, 컬러 없으면 남색 `#1d3b8a`
 - ▾ 버튼/카드 본문 탭 → 상세(날짜·구분·컬러·견적문의·물량·메모) + 수정/복사해서 추가/삭제
 
@@ -137,7 +138,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - **현재 검색·필터 결과 기준**으로 계산 → 두께/마감 필터를 걸면 사실상 "동일 조건 최저가"
 
 ### 검색·필터
-- 검색 대상: 석번·석종·거래처·작업지·마감·두께·구분·폭·견적문의·메모. 소문자 변환, 공백으로 나눈 단어 AND
+- 검색 대상: 석번·석종·거래처·작업지·운송경로·마감·두께·구분·폭·견적문의·메모. 소문자 변환, 공백으로 나눈 단어 AND
 - `useDeferredValue`로 입력 지연 처리
 - 필터: 컬러(스와치)·두께(select)·마감(select, 포함 매칭)·작업지·거래처·구분(필터 패널 칩) 모두 AND
 - 선택지 = 기본값 + 데이터에 있는 사용자 값. 작업지에 `미지정`(빈값) 추가. 거래처는 데이터 기준 건수순
@@ -146,7 +147,10 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 ### 데이터 관리 (⚙️)
 - JSON 백업: iOS는 `navigator.share({files})` 공유 시트, 그 외 `<a download>`
 - 가져오기: 검증 → 합치기(같은 id 덮어쓰기) / 전체 교체(추가 확인)
-- CSV: UTF-8 BOM, CRLF, 한국어 헤더 17열
+- CSV 내보내기: UTF-8 BOM, CRLF, 한국어 헤더 18열(운송경로 포함)
+- CSV 가져오기(`parseCSVRecords`): 머리글 이름으로 열 찾음(별칭 허용: 일자/업체/석종/가격/비고 등). 필수 = 날짜·거래처·석번 또는 석종이름·단가. 통화 없으면 USD(단가에 원/₩ 있으면 KRW), 단위 없으면 M2. 날짜 `26.11.20`, `2026/11/21`도 허용. UTF-8이 깨지면 CP949(엑셀 기본 CSV)로 다시 읽음. 오류는 "N행의 ○○" 형태
+- CSV 합치기: id가 없으므로 같은 조건+같은 통화·단위·가격 기록(`isSameEntry`)은 건너뜀 → 같은 파일을 두 번 넣어도 중복 없음
+- 마지막 백업: JSON 내보내기 성공(공유 시트 취소 제외) 시 localStorage `stone-price-table:lastBackup`에 시각·건수 저장. 데이터 관리에 표시. 메인 상단 노란 알림 = 샘플 아닌 기록이 있고 (백업한 적 없음 또는 14일 이상 지났고 그 뒤 변경 있음). 「나중에」는 이번 실행 동안만 숨김
 - 샘플 넣기/샘플만 지우기(메모가 `[샘플]`로 시작), 전체 삭제(2단계 확인)
 
 ### 확인창
@@ -179,12 +183,12 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 
 ### 개선 후보 (사용자 확인 전, 우선순위 미정)
 - [x] `window.confirm/alert` → 앱 내 다이얼로그 컴포넌트 (2026-12-04)
-- [ ] 그룹 내 정렬 옵션(가격순/날짜순), 그룹 정렬 옵션
+- [x] 그룹 내 정렬 옵션(가격순/날짜순), 그룹 정렬 옵션 (2026-12-04)
 - [ ] 한 기록에 여러 가격 (영상에 `$53 / $64 / $74.5/M2` 같은 카드 있음) — 지금은 단일 숫자
-- [ ] 운송 경로 필드 (영상 보조줄에 `위방-평택`, `하문-인천` 표기) — 지금은 메모로 대체
+- [x] 운송 경로 필드 (2026-12-04, DB v2)
 - [ ] 메인 거래처 필터 축약 표시(원본: 한성/신영/화암/기타)
-- [ ] 마지막 백업 날짜 표시 + 오래되면 백업 알림
-- [ ] 엑셀/CSV **가져오기** (기존 Pickle 데이터 이관용)
+- [x] 마지막 백업 날짜 표시 + 오래되면 백업 알림 (2026-12-04, 14일)
+- [x] 엑셀/CSV **가져오기** (2026-12-04. 엑셀 .xlsx 직접은 아님 → 엑셀에서 CSV로 저장 후)
 - [ ] 다크 모드 (현재 라이트 고정 `color-scheme: light`)
 
 ### P2 — 2차 (MVP 범위 아님)

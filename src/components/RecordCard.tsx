@@ -14,7 +14,7 @@ interface Props {
 
 export default function RecordCard({ r, lowest, open, onToggle, onEdit, onCopy, onDelete }: Props) {
   const strip = colorHex(r.color) ?? '#1d3b8a';
-  const sub = [r.vendor, r.workLocation].filter(Boolean).join(' · ');
+  const sub = [r.vendor, r.workLocation, r.route].filter(Boolean).join(' · ');
   const spec = [[r.finish.replace(/\//g, '/'), r.thickness].filter(Boolean).join(' '), r.width].filter(Boolean).join(' · ') || '규격 미입력';
 
   return (

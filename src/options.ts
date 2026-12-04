@@ -14,6 +14,8 @@ export const WIDTHS = ['600폭', '700폭', '800폭', '900폭'];
 export const WORK_LOCATIONS = ['산지', '내주(청도)', '하문', '국내'];
 export const UNASSIGNED = '미지정';
 
+export const ROUTES = ['하문-인천', '위방-평택'];
+
 /** value = 저장값(폼 칩 이름), label = 메인 화면 칩 이름(툴팁), hex = 칩/스트립 색 */
 export const COLORS: { value: string; label: string; hex: string }[] = [
   { value: '블랙', label: '검정', hex: '#1f2328' },

@@ -3,13 +3,24 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
 import { COLORS, FILTER_THICKNESSES, FINISHES, STONE_TYPES, UNASSIGNED, WORK_LOCATIONS } from './options';
-import { groupRecords, lowestIds, matchesFilters, matchesSearch, splitFinish } from './utils';
+import { GROUP_SORTS, ITEM_SORTS, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
 import { DialogHost, confirmDialog } from './components/Dialog';
 
 type FormState = { mode: 'new' | 'edit' | 'copy'; record: StonePriceRecord | null } | null;
+
+const SORT_KEY = 'stone-price-table:sort';
+function loadSort(): { group: GroupSort; item: ItemSort } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null');
+    if (v && GROUP_SORTS.some((s) => s.value === v.group) && ITEM_SORTS.some((s) => s.value === v.item)) return v;
+  } catch {
+    /* 무시 */
+  }
+  return { group: 'count', item: 'date' };
+}
 
 function uniq(base: string[], extra: string[]): string[] {
   const out = [...base];
@@ -29,6 +40,22 @@ export default function App() {
   const [form, setForm] = useState<FormState>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+  const [sort, setSort] = useState(loadSort);
+  const [lastBackup, setLastBackupState] = useState(getLastBackup);
+  const [backupDismissed, setBackupDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SORT_KEY, JSON.stringify(sort));
+    } catch {
+      /* 무시 */
+    }
+  }, [sort]);
+  useEffect(() => {
+    const on = () => setLastBackupState(getLastBackup());
+    window.addEventListener('stone-backup', on);
+    return () => window.removeEventListener('stone-backup', on);
+  }, []);
   const toastTimer = useRef<number>();
 
   const toast = useCallback((msg: string) => {
@@ -52,7 +79,8 @@ export default function App() {
   }, [all]);
 
   const filtered = useMemo(() => all.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [all, filters, deferredQuery]);
-  const groups = useMemo(() => groupRecords(filtered), [filtered]);
+  const groups = useMemo(() => groupRecords(filtered, sort.group, sort.item), [filtered, sort]);
+  const showBackupNag = !backupDismissed && needsBackup(all, lastBackup);
 
   const panelCount = [filters.workLocation, filters.vendor, filters.stoneType].filter(Boolean).length;
   const activeCount = Object.values(filters).filter(Boolean).length + (query.trim() ? 1 : 0);
@@ -162,6 +190,41 @@ export default function App() {
             <button type="button" className="link" onClick={resetAll}>
               필터 초기화
             </button>
+          </div>
+        )}
+        {showBackupNag && (
+          <div className="nag" role="status">
+            <div className="nag-text">
+              {lastBackup ? (
+                <>마지막 백업 <b>{daysSince(lastBackup.at)}일 전</b>. 그 뒤로 바뀐 기록이 있어요.</>
+              ) : (
+                <>아직 <b>백업하지 않았습니다</b>. 폰을 바꾸거나 사파리 데이터를 지우면 기록이 사라질 수 있어요.</>
+              )}
+            </div>
+            <div className="nag-actions">
+              <button type="button" className="btn-primary sm" onClick={() => setSettingsOpen(true)}>
+                백업하기
+              </button>
+              <button type="button" className="btn-ghost sm" onClick={() => setBackupDismissed(true)}>
+                나중에
+              </button>
+            </div>
+          </div>
+        )}
+
+        {groups.length > 0 && (
+          <div className="sort-row">
+            <span className="mini-label">정렬</span>
+            <select className="select sm" aria-label="석재 묶음 정렬" value={sort.group} onChange={(e) => setSort((s) => ({ ...s, group: e.target.value as GroupSort }))}>
+              {GROUP_SORTS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            <select className="select sm" aria-label="묶음 안 정렬" value={sort.item} onChange={(e) => setSort((s) => ({ ...s, item: e.target.value as ItemSort }))}>
+              {ITEM_SORTS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
           </div>
         )}
       </section>

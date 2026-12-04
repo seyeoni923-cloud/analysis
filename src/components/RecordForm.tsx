@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
-import { COLORS, CURRENCIES, FINISHES, PRICE_UNITS, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS } from '../options';
+import { COLORS, CURRENCIES, FINISHES, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS } from '../options';
 import { isDuplicate, normalizeThickness, normalizeWidth, parsePrice, parseQuantity, todayISO, uuid } from '../utils';
 import { db } from '../db';
 import ChipField from './ChipField';
@@ -26,6 +26,7 @@ interface Draft {
   color: string;
   width: string;
   workLocation: string;
+  route: string;
   currency: Currency;
   priceUnit: PriceUnit;
   price: string;
@@ -38,12 +39,12 @@ function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
   if (!r)
     return {
       date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: '',
-      workLocation: '', currency: 'USD', priceUnit: 'M2', price: '', quotationCompany: '', quantity: '', memo: '',
+      workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', quotationCompany: '', quantity: '', memo: '',
     };
   return {
     date: mode === 'copy' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
-    stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, currency: r.currency, priceUnit: r.priceUnit,
+    stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
     price: String(r.price), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit}` : String(r.quantity),
     memo: r.memo,
@@ -69,6 +70,10 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
   const vendorOptions = useMemo(() => {
     const extra = [...new Set(allRecords.map((r) => r.vendor.trim()).filter(Boolean))].filter((v) => !VENDORS.includes(v));
     return [...VENDORS, ...extra];
+  }, [allRecords]);
+  const routeOptions = useMemo(() => {
+    const extra = [...new Set(allRecords.map((r) => (r.route ?? '').trim()).filter(Boolean))].filter((v) => !ROUTES.includes(v));
+    return [...ROUTES, ...extra];
   }, [allRecords]);
 
   useEffect(() => {
@@ -114,6 +119,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       color: d.color.trim(),
       width: normalizeWidth(d.width),
       workLocation: d.workLocation.trim(),
+      route: d.route.trim().replace(/\s*[-~→>]\s*/g, '-'),
       currency: d.currency,
       price: price!,
       priceUnit: d.priceUnit,
@@ -196,6 +202,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="컬러" options={COLORS.map((c) => c.value)} value={d.color} onChange={(v) => set('color', v)} />
           <ChipField label="규격 (폭)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
+          <ChipField label="운송 경로" options={routeOptions} value={d.route} onChange={(v) => set('route', v)} custom placeholder="예: 하문-인천" />
 
           <div className={'field' + (errors.price ? ' has-error' : '')} id="f-price">
             <div className="field-label">단가 · 통화 &amp; 단위</div>

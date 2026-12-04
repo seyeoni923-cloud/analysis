@@ -1,7 +1,7 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { StonePriceRecord } from '../types';
 import { db } from '../db';
-import { parseBackup, saveFile, stamp, toBackupJSON, toCSV } from '../utils';
+import { BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
 import { buildSampleRecords } from '../sample';
 import { alertDialog, confirmDialog } from './Dialog';
 
@@ -13,33 +13,58 @@ interface Props {
 
 export default function Settings({ records, onClose, toast }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<StonePriceRecord[] | null>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ kind: 'json' | 'csv'; list: StonePriceRecord[] } | null>(null);
+  const [lastBackup, setLastBackupState] = useState(getLastBackup);
 
-  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+  async function onFile(e: ChangeEvent<HTMLInputElement>, kind: 'json' | 'csv') {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
     try {
-      const list = parseBackup(await f.text());
-      if (!list.length) throw new Error('백업 파일에 기록이 없습니다.');
-      setPending(list);
+      const list = kind === 'json' ? parseBackup(await f.text()) : parseCSVRecords(decodeText(await f.arrayBuffer()));
+      if (!list.length) throw new Error('파일에 기록이 없습니다.');
+      setPending({ kind, list });
     } catch (err) {
       await alertDialog((err as Error).message, { title: '가져오기 실패' });
     }
   }
 
+  // CSV는 id가 없으므로 같은 조건·같은 가격 기록은 건너뜀 (같은 파일을 두 번 가져와도 중복 안 생김)
+  const csvSkip = pending?.kind === 'csv' ? pending.list.filter((p) => records.some((r) => isSameEntry(p, r))).length : 0;
+
   async function applyImport(mode: 'merge' | 'replace') {
     if (!pending) return;
-    if (mode === 'replace' && !(await confirmDialog(`현재 기록 ${records.length}건을 모두 지우고 백업 ${pending.length}건으로 바꿉니다. 계속할까요?`, { title: '전체 교체', okText: '교체', danger: true }))) return;
+    const { kind, list } = pending;
+    const label = kind === 'json' ? '백업' : 'CSV';
+    if (mode === 'replace' && !(await confirmDialog(`현재 기록 ${records.length}건을 모두 지우고 ${label} ${list.length}건으로 바꿉니다. 계속할까요?`, { title: '전체 교체', okText: '교체', danger: true }))) return;
+    const toPut = mode === 'merge' && kind === 'csv' ? list.filter((p) => !records.some((r) => isSameEntry(p, r))) : list;
     await db.transaction('rw', db.records, async () => {
       if (mode === 'replace') await db.records.clear();
-      await db.records.bulkPut(pending);
+      await db.records.bulkPut(toPut);
     });
-    const existing = new Set(records.map((r) => r.id));
-    const updated = pending.filter((r) => existing.has(r.id)).length;
     setPending(null);
-    toast(mode === 'replace' ? `${pending.length}건으로 교체했습니다` : `가져오기 완료: 새 기록 ${pending.length - updated}건, 덮어쓰기 ${updated}건`);
+    if (mode === 'replace') return toast(`${list.length}건으로 교체했습니다`);
+    if (kind === 'csv') return toast(`CSV 가져오기 완료: 새 기록 ${toPut.length}건` + (list.length - toPut.length ? `, 중복 ${list.length - toPut.length}건 건너뜀` : ''));
+    const existing = new Set(records.map((r) => r.id));
+    const updated = list.filter((r) => existing.has(r.id)).length;
+    toast(`가져오기 완료: 새 기록 ${list.length - updated}건, 덮어쓰기 ${updated}건`);
   }
+
+  async function exportJSON() {
+    const ok = await saveFile(toBackupJSON(records), `석재단가표_백업_${stamp()}.json`, 'application/json');
+    if (!ok) return;
+    setLastBackup(records.length);
+    setLastBackupState(getLastBackup());
+    toast('백업 파일을 만들었습니다');
+  }
+
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pending) boxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [pending]);
+
+  const backupAge = lastBackup ? daysSince(lastBackup.at) : null;
 
   return (
     <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -55,18 +80,29 @@ export default function Settings({ records, onClose, toast }: Props) {
           <div className="stat">현재 저장된 기록: <b>{records.length}건</b></div>
 
           <h3 className="sec">백업</h3>
-          <button type="button" className="btn-primary block" disabled={!records.length} onClick={() => saveFile(toBackupJSON(records), `석재단가표_백업_${stamp()}.json`, 'application/json').then(() => toast('백업 파일을 만들었습니다'))}>
+          <div className={'backup-when' + (backupAge === null || backupAge >= BACKUP_REMIND_DAYS ? ' warn' : '')}>
+            {lastBackup
+              ? `마지막 백업: ${lastBackup.at.slice(0, 10)} (${backupAge === 0 ? '오늘' : `${backupAge}일 전`}, ${lastBackup.count}건)`
+              : '이 기기에서 아직 백업한 적이 없습니다'}
+          </div>
+          <button type="button" className="btn-primary block" disabled={!records.length} onClick={exportJSON}>
             JSON 백업 내보내기
           </button>
           <button type="button" className="btn-outline block" onClick={() => fileRef.current?.click()}>
             JSON 백업 가져오기
           </button>
-          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onFile} />
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => onFile(e, 'json')} />
+          <input ref={csvRef} type="file" accept=".csv,.txt,text/csv,text/plain" hidden onChange={(e) => onFile(e, 'csv')} />
 
           {pending && (
-            <div className="import-box">
-              <div>백업 파일에서 <b>{pending.length}건</b>을 읽었습니다. 어떻게 가져올까요?</div>
-              <button type="button" className="btn-primary block" onClick={() => applyImport('merge')}>합치기 (같은 기록은 백업 내용으로 덮어쓰기)</button>
+            <div className="import-box" ref={boxRef}>
+              <div>
+                {pending.kind === 'json' ? '백업 파일' : 'CSV 파일'}에서 <b>{pending.list.length}건</b>을 읽었습니다. 어떻게 가져올까요?
+              </div>
+              {csvSkip > 0 && <div className="import-skip">이미 같은 기록(날짜·거래처·석재·규격·단가 동일) {csvSkip}건은 합치기 때 건너뜁니다.</div>}
+              <button type="button" className="btn-primary block" onClick={() => applyImport('merge')}>
+                {pending.kind === 'json' ? '합치기 (같은 기록은 백업 내용으로 덮어쓰기)' : '합치기 (현재 기록에 추가)'}
+              </button>
               <button type="button" className="btn-danger block" onClick={() => applyImport('replace')}>전체 교체 (현재 기록 삭제)</button>
               <button type="button" className="btn-ghost block" onClick={() => setPending(null)}>취소</button>
             </div>
@@ -76,6 +112,12 @@ export default function Settings({ records, onClose, toast }: Props) {
           <button type="button" className="btn-outline block" disabled={!records.length} onClick={() => saveFile(toCSV(records), `석재단가표_${stamp()}.csv`, 'text/csv;charset=utf-8').then(() => toast('CSV 파일을 만들었습니다'))}>
             CSV 내보내기 (엑셀용)
           </button>
+          <button type="button" className="btn-outline block" onClick={() => csvRef.current?.click()}>
+            CSV 가져오기 (엑셀 → CSV 저장한 파일)
+          </button>
+          <p className="note sm-note">
+            첫 줄에 열 이름이 있어야 합니다. 꼭 필요한 열: <b>날짜, 거래처, 석번 또는 석종이름, 단가</b>. 나머지(마감, 두께, 구분, 컬러, 규격(폭), 작업지, 운송경로, 통화, 가격단위, 견적문의 업체, 물량, 메모)는 있으면 읽습니다. 통화가 없으면 $, 가격단위가 없으면 /M2로 봅니다. 「CSV 내보내기」로 만든 파일 형식을 그대로 쓰면 가장 확실합니다.
+          </p>
 
           <h3 className="sec">기타</h3>
           <button
