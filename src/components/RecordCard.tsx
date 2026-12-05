@@ -72,19 +72,20 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
           </svg>
         </button>
       </div>
+      {/* 두 줄 맞춤: 윗줄 두께·폭 ↔ 단가 / 아랫줄 마감 태그 ↔ 단위 */}
       <div className="pcard-main" onClick={onToggle}>
-        <div className="pcard-spec">
-          {finishes.map((f) => (
+        <div className="pcard-spec">{specRest || (finishes.length ? <span className="fin-tags">{finishes.map((f) => (
             <span key={f} className="fin-tag">
               {f}
             </span>
-          ))}
-          {specRest || (!finishes.length && '규격 미입력')}
-        </div>
-        <div className="pcard-amount">
-          <div className="pcard-price">{formatRecordAmount(r)}</div>
-          <div className="pcard-unit">{unitCaption(r.priceUnit)}</div>
-        </div>
+          ))}</span> : '규격 미입력')}</div>
+        <div className="pcard-price">{formatRecordAmount(r)}</div>
+        <div className="fin-tags">{specRest && finishes.map((f) => (
+            <span key={f} className="fin-tag">
+              {f}
+            </span>
+          ))}</div>
+        <div className="pcard-unit">{unitCaption(r.priceUnit)}</div>
       </div>
       {prev && (
         <div className="pcard-trend" onClick={onToggle}>
