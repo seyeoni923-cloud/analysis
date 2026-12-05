@@ -11,7 +11,7 @@ export interface StonePriceRecord {
   thickness: string; // 두께 "20T", "40-50T"
   stoneType: string; // 구분
   color: string; // 컬러
-  width: string; // 규격(W) "W800"
+  width: string; // 규격(W) "800W"
   workLocation: string; // 작업지
   route: string; // 운송 경로 "하문-인천" (v2 추가, 없으면 '')
   currency: Currency;

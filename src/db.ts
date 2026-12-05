@@ -80,6 +80,19 @@ class StoneDB extends Dexie {
             if (g !== f && f.includes('브러쉬')) r.finish = g;
           }),
       );
+    // v8: 폭 표기를 두께(30T)와 같은 모양으로 「W800」/「800폭」 → 「800W」 (사용자 지정 2026-12-05)
+    this.version(8)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx
+          .table('records')
+          .toCollection()
+          .modify((r: StonePriceRecord) => {
+            const w = (r.width ?? '').trim();
+            const m = w.match(/^[wW]\s*(\d+)$/) || w.match(/^(\d+)\s*(?:폭|w)$/);
+            if (m && m[1] + 'W' !== w) r.width = m[1] + 'W';
+          }),
+      );
   }
 }
 

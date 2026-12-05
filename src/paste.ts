@@ -232,7 +232,7 @@ function extract(seg: string, dict: Dict): Attrs {
 
   // 폭 (W)
   if ((m = s.match(/(?:^|[^a-z])w\s*(\d{3,4})(?!\d)/i) || s.match(/(\d{3,4})\s*(?:w(?![a-z])|폭|宽)/i) || s.match(/宽\s*(\d{3,4})/))) {
-    a.width = 'W' + m[1];
+    a.width = m[1] + 'W';
     cut(m);
   }
 
@@ -429,7 +429,7 @@ export function fillFromExisting(row: PasteRow, vendor: string, records: StonePr
 export const PASTE_EXAMPLE = `[신영석재] [오후 2:31] 사장님 12월 단가 보내드립니다
 [신영석재] [오후 2:31] 602 포천석 20T $8.9, 30T $10.2 (산지)
 [신영석재] [오후 2:32] 303 후산 거창석 30T 내주 위방-평택 13.8불/헤베
-[신영석재] [오후 2:33] 654 진주회 버너 3cm W600 12.5$`;
+[신영석재] [오후 2:33] 654 진주회 버너 3cm 600W 12.5$`;
 
 
 // ───── 대화로 고치기 (AI 없이 규칙) ─────
