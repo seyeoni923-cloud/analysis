@@ -4,7 +4,7 @@ import { formatPrice, formatRecordAmount, splitFinish, unitCaption } from '../ut
 
 interface Props {
   r: StonePriceRecord; // 이 흐름의 최신 기록
-  /** 같은 조건의 단가 기록 전체(최신순, r 포함). 2건 이상이면 「단가 흐름」 표시 */
+  /** 같은 흐름(석종이름+두께+마감)의 단가 기록 전체(최신순, r 포함). 2건 이상이면 「단가 흐름」 표시 */
   history: StonePriceRecord[];
   lowest: boolean;
   open: boolean;
@@ -56,7 +56,7 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
   // 마감은 하나씩 작은 태그로, 두께·W는 글자로
   const finishes = splitFinish(r.finish);
   const specRest = [r.thickness, r.width].filter(Boolean).join(' · ');
-  const prev = history[1];
+  const prev = history[history.findIndex((h) => h.id === r.id) + 1];
 
   return (
     <div className={'pcard' + (open ? ' open' : '')} style={{ ['--strip' as string]: strip }}>
@@ -91,6 +91,7 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
         <div className="pcard-trend" onClick={onToggle}>
           <span>
             {r.date.slice(2).replace(/-/g, '.')} 견적 · 이전 {formatPrice(prev.price, prev.currency)}
+            {prev.vendor !== r.vendor && ` (${prev.vendor})`}
           </span>
           <Delta now={r} prev={prev} />
         </div>
@@ -114,11 +115,17 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
               <Spark list={history} />
               <ul className="flow-list">
                 {history.map((h, i) => (
-                  <li key={h.id} className={i === 0 ? 'now' : ''}>
-                    <span className="flow-date">{h.date}</span>
+                  <li key={h.id} className={h.id === r.id ? 'now' : ''}>
+                    <span className="flow-date">
+                      {h.date}
+                      <small className="flow-vendor" style={{ color: vendorColor(h.vendor) }}>
+                        {h.vendor}
+                        {[h.width, h.workLocation, h.route].filter(Boolean).length > 0 && <em> · {[h.width, h.workLocation, h.route].filter(Boolean).join(' · ')}</em>}
+                      </small>
+                    </span>
                     <span className="flow-price">{formatRecordAmount(h)}{h.priceUnit !== r.priceUnit && <small> {unitCaption(h.priceUnit)}</small>}</span>
                     <span className="flow-delta">{history[i + 1] ? <Delta now={h} prev={history[i + 1]} /> : <span className="delta same">처음</span>}</span>
-                    {i > 0 && (
+                    {h.id !== r.id && (
                       <span className="flow-act">
                         <button type="button" className="link sm" onClick={() => onEdit(h)}>수정</button>
                         <button type="button" className="link sm danger" onClick={() => onDelete(h)}>삭제</button>

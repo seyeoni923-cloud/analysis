@@ -197,6 +197,27 @@ export function seriesKey(r: StonePriceRecord): string {
     .join('|');
 }
 
+/**
+ * 단가 흐름(그래프) 묶음 기준 — 사용자 지정(2026-12-08): 석종이름 + 두께 + 마감만 같으면 같은 흐름.
+ * 거래처·폭·작업지·경로가 달라도 한 그래프에 모임. 단, 달러/원·헤베/미터처럼 숫자를 비교할 수 없는 건 나눔.
+ * (목록 카드는 그대로 seriesKey 기준 — 거래처별 비교·최저가 유지)
+ */
+export function flowKey(r: StonePriceRecord): string {
+  const name = r.stoneName.trim() || '#' + r.stoneNumber.trim();
+  return [name, r.thickness.trim(), splitFinish(r.finish).sort().join('/'), r.currency, r.priceUnit].join('|');
+}
+export function buildFlows(records: StonePriceRecord[]): Map<string, StonePriceRecord[]> {
+  const m = new Map<string, StonePriceRecord[]>();
+  for (const r of records) {
+    const k = flowKey(r);
+    const arr = m.get(k);
+    if (arr) arr.push(r);
+    else m.set(k, [r]);
+  }
+  for (const arr of m.values()) arr.sort(newestFirst);
+  return m;
+}
+
 const newestFirst = (a: StonePriceRecord, b: StonePriceRecord) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt);
 
 /** 최신 기록 id → 그 흐름의 전체 기록(최신순). 목록 카드는 최신 기록만 보여 준다 */

@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
 import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
-import { GROUP_SORTS, ITEM_SORTS, buildSeries, seriesKey as seriesKeyOf, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
+import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, seriesKey as seriesKeyOf, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
@@ -133,6 +133,8 @@ export default function App() {
   // 단가 흐름: 같은 조건 기록을 묶고, 목록에는 최신 기록만
   const series = useMemo(() => buildSeries(all), [all]);
   const latestAll = useMemo(() => [...series.values()].map((h) => h[0]), [series]);
+  // 그래프용 흐름: 석종이름 + 두께 + 마감이 같으면 거래처·조건이 달라도 한 흐름
+  const flows = useMemo(() => buildFlows(all), [all]);
 
   const filtered = useMemo(() => latestAll.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [latestAll, filters, deferredQuery]);
   const groups = useMemo(() => groupRecords(filtered, sort.item === 'price' ? 'price' : 'count', sort.item), [filtered, sort]);
@@ -354,7 +356,7 @@ export default function App() {
                   <RecordCard
                     key={r.id}
                     r={r}
-                    history={series.get(r.id) ?? [r]}
+                    history={flows.get(flowKey(r)) ?? [r]}
                     lowest={low.has(r.id)}
                     open={openId === r.id}
                     onToggle={() => setOpenId((cur) => (cur === r.id ? null : r.id))}
