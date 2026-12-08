@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { StonePriceRecord } from './types';
 import { buildSeedRecords } from './seed';
+import { splitRepair } from './utils';
 
 class StoneDB extends Dexie {
   records!: Table<StonePriceRecord, string>;
@@ -93,6 +94,24 @@ class StoneDB extends Dexie {
             if (m && m[1] + 'W' !== w) r.width = m[1] + 'W';
           }),
       );
+    // v9: 작업지 하문 + 경로 빈칸 → 하문-인천 (경로가 있으면 그대로)
+    this.version(9)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade((tx) =>
+        tx
+          .table('records')
+          .toCollection()
+          .modify((r: StonePriceRecord) => {
+            if (String(r.workLocation ?? '').trim() === '하문' && !String(r.route ?? '').trim()) r.route = '하문-인천';
+          }),
+      );
+    // v10: 보수 필드 추가. 「해남고흥석 보수/보수x」+추가단가 → 보수 / 보수X 두 기록, 이름 끝 「보수」「보수x」는 필드로
+    this.version(10)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade(async (tx) => {
+        const t = tx.table('records');
+        await t.bulkPut(splitRepair(await t.toArray()));
+      });
   }
 }
 

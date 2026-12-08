@@ -3,7 +3,7 @@
 //       → 단가가 나온 구간마다 기록 1건 → 같은 거래처·석재의 기존 기록이 하나뿐이면 빠진 칸을 그 기록에서 채움
 import type { Currency, PriceUnit, StonePriceRecord } from './types';
 import { ROUTES, THICKNESSES, VENDORS, WORK_LOCATIONS, allFinishes, isImportVendor } from './options';
-import { seriesKey, todayISO } from './utils';
+import { NS, finKey, repairTag, routeOf, seriesKey, todayISO } from './utils';
 
 export interface PasteRow {
   key: string;
@@ -12,6 +12,8 @@ export interface PasteRow {
   thickness: string;
   finish: string;
   width: string;
+  /** 보수 구분 '' / '보수' / '보수X' */
+  repair: string;
   workLocation: string;
   route: string;
   currency: Currency;
@@ -366,6 +368,7 @@ export function parsePaste(raw: string, records: StonePriceRecord[]): PasteResul
       thickness: a.thickness ?? ctx.thickness ?? '',
       finish: a.finish ?? ctx.finish ?? '',
       width: a.width ?? ctx.width ?? '',
+      repair: '',
       workLocation: ctx.workLocation ?? '',
       route: ctx.route ?? '',
       currency,
@@ -387,11 +390,33 @@ export function parsePaste(raw: string, records: StonePriceRecord[]): PasteResul
     seen.add(k);
     return true;
   });
-  return { vendor, date, rows: uniq.map((r) => fillFromExisting(r, vendor, records)) };
+  return { vendor, date, rows: splitRepairRows(uniq).map((r) => withHamunRoute(fillFromExisting(r, vendor, records))) };
 }
 
-const FILL_FIELDS = ['thickness', 'finish', 'width', 'workLocation', 'route'] as const;
-const FILL_LABEL: Record<string, string> = { thickness: '두께', finish: '마감', width: 'W', workLocation: '작업지', route: '경로' };
+/** 작업지 하문인데 경로가 비면 하문-인천 */
+export function withHamunRoute<T extends { workLocation: string; route: string }>(r: T): T {
+  const route = routeOf(r);
+  return route === r.route ? r : { ...r, route };
+}
+
+/**
+ * 원문 줄의 「보수 / 보수x(무보수)」를 보수 필드로. 둘 다 있고 단가가 2개 이상이면 나온 순서대로 단가를 나눠 행 2개로.
+ * 석종이름 끝에 붙은 「보수/보수x」 꼬리는 뗌.
+ */
+function splitRepairRows(rows: PasteRow[]): PasteRow[] {
+  const out: PasteRow[] = [];
+  for (const r of rows) {
+    const tags = [...new Set([...r.line.matchAll(/무보수|보수\s*[xX×]|보수/g)].map((m) => repairTag(m[0])))];
+    const name = r.stoneName.replace(/\s*(무보수|보수\s*[xX×]?)(\s*\/\s*(무보수|보수\s*[xX×]?))*\s*$/, '').trim() || r.stoneName;
+    if (!tags.length) out.push(r);
+    else if (tags.length === 1 || r.prices.length < 2) out.push({ ...r, stoneName: name, repair: tags[0] });
+    else tags.forEach((t, i) => r.prices[i] != null && out.push({ ...r, key: r.key + (i ? 'r' + i : ''), stoneName: name, repair: t, prices: [r.prices[i]] }));
+  }
+  return out;
+}
+
+const FILL_FIELDS = ['thickness', 'finish', 'width', 'repair', 'workLocation', 'route'] as const;
+const FILL_LABEL: Record<string, string> = { thickness: '두께', finish: '마감', width: 'W', repair: '보수', workLocation: '작업지', route: '경로' };
 
 /** 같은 거래처·석재의 기존 최신 기록 중 조건이 맞는 게 하나뿐이면 빠진 칸을 채움 */
 export function fillFromExisting(row: PasteRow, vendor: string, records: StonePriceRecord[]): PasteRow {
@@ -407,10 +432,10 @@ export function fillFromExisting(row: PasteRow, vendor: string, records: StonePr
     (c) =>
       c.vendor.trim() === vendor &&
       (r.stoneNumber ? c.stoneNumber.trim() === r.stoneNumber : true) &&
-      (r.stoneName ? c.stoneName.trim() === r.stoneName : true) &&
+      (r.stoneName ? NS(c.stoneName) === NS(r.stoneName) : true) &&
       c.currency === r.currency &&
       c.priceUnit === r.priceUnit &&
-      FILL_FIELDS.every((f) => !r[f] || !c[f] || String(c[f]).trim() === r[f]),
+      FILL_FIELDS.every((f) => !r[f] || !c[f] || (f === 'finish' ? finKey(c.finish) === finKey(r.finish) : String(c[f]).trim() === r[f])),
   );
   if (cands.length !== 1) return r;
   const c = cands[0];
@@ -760,6 +785,7 @@ export function applyReply(raw: string, draft: Draft, focus: Question | null, re
     };
   }
   const lines = [...(said.length ? ['이렇게 정리했어요.', ...said.map((x) => '· ' + x)] : info.length ? [] : ['바뀐 건 없어요. (이미 같은 값이에요)']), ...info];
+  d.rows = d.rows.map(withHamunRoute);
   return { draft: d, reply: lines.join('\n') };
 }
 

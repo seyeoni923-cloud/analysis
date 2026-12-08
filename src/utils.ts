@@ -85,12 +85,60 @@ export function splitFinish(f: string): string[] {
   return f.split('/').map((x) => x.trim()).filter(Boolean);
 }
 
+// ───── 같은 돌 비교 기준 (2026-12-08 사용자 확정) ─────
+
+/** 띄어쓰기 전부 제거 — 석종이름 비교용 (「인디안 블랙」 = 「인디안블랙」) */
+export const NS = (x?: string) => String(x ?? '').replace(/\s+/g, '');
+/** 마감 순서 무시 (버너/연마 = 연마/버너) */
+export const finKey = (f?: string) => splitFinish(String(f ?? '')).sort().join('/');
+/** 규격(W) 미입력 = 600W */
+export const W6 = (r: Pick<StonePriceRecord, 'width'>) => String(r.width ?? '').trim() || '600W';
+/** 경로: 작업지가 하문이고 경로가 비었으면 하문-인천 */
+export function routeOf(r: Pick<StonePriceRecord, 'workLocation' | 'route'>): string {
+  const route = String(r.route ?? '').trim();
+  return !route && String(r.workLocation ?? '').trim() === '하문' ? '하문-인천' : route;
+}
+/** 보수 표기 → 저장값 */
+export function repairTag(x: string): '보수' | '보수X' {
+  return /무보수|[xX×]/.test(x) ? '보수X' : '보수';
+}
+
+/**
+ * 보수 정리 (DB v10 · 기본 데이터): 이름에 붙은 「보수/보수x」를 repair 필드로 옮김.
+ * 「해남고흥석 보수/보수x」 + 추가단가 → 보수(첫 단가) / 보수X(추가단가) 두 기록으로 나눔 (새 id = 원래 id + "-rx").
+ * repair 없는 기록은 ''로, 작업지 하문·경로 빈칸은 하문-인천으로.
+ */
+export function splitRepair(list: StonePriceRecord[]): StonePriceRecord[] {
+  const out: StonePriceRecord[] = [];
+  const cleanMemo = (x: string) =>
+    String(x ?? '')
+      .replace(/보수\s*\$?\s*[\d.,]+\s*[·,/]\s*보수\s*[xX×]\s*\$?\s*[\d.,]+/, '')
+      .replace(/^\s*[·,/]\s*|\s*[·,/]\s*$/g, '')
+      .trim();
+  for (const r of list) {
+    const name = String(r.stoneName ?? '');
+    const both = name.match(/^(.*?)\s*(무보수|보수\s*[xX×]?)\s*\/\s*(무보수|보수\s*[xX×]?)\s*$/);
+    if (both && both[1].trim() && (r.extraPrices ?? []).length) {
+      const base = both[1].trim();
+      out.push(
+        { ...r, stoneName: base, repair: repairTag(both[2]), extraPrices: [], memo: cleanMemo(r.memo) },
+        { ...r, id: r.id + '-rx', stoneName: base, repair: repairTag(both[3]), price: r.extraPrices[0], extraPrices: r.extraPrices.slice(1), memo: cleanMemo(r.memo) },
+      );
+      continue;
+    }
+    const one = name.match(/^(.*?)\s+(무보수|보수\s*[xX×]?)\s*$/);
+    if (one && one[1].trim() && !r.repair) out.push({ ...r, stoneName: one[1].trim(), repair: repairTag(one[2]) });
+    else out.push(r.repair == null ? { ...r, repair: '' } : r);
+  }
+  return out.map((r) => (routeOf(r) !== String(r.route ?? '').trim() ? { ...r, route: routeOf(r) } : r));
+}
+
 // ───── 검색 / 필터 ─────
 
 export function matchesSearch(r: StonePriceRecord, q: string): boolean {
   const query = q.trim().toLowerCase();
   if (!query) return true;
-  const hay = [r.stoneNumber, r.stoneName, r.vendor, r.workLocation, r.route, r.finish, r.thickness, r.stoneType, r.width, r.quotationCompany, r.memo]
+  const hay = [r.stoneNumber, r.stoneName, NS(r.stoneName), r.vendor, r.workLocation, r.route, r.finish, r.thickness, r.stoneType, r.width, r.repair, r.quotationCompany, r.memo]
     .join(' ')
     .toLowerCase();
   // 공백으로 나눈 단어 모두 포함(AND)
@@ -122,7 +170,7 @@ export interface StoneGroup {
 }
 
 export function groupKey(r: StonePriceRecord): string {
-  return `${r.stoneNumber.trim()}|${r.stoneName.trim()}`;
+  return `${r.stoneNumber.trim()}|${NS(r.stoneName)}`;
 }
 
 export type GroupSort = 'count' | 'recent' | 'name' | 'price';
@@ -154,6 +202,15 @@ export function sortItems(recs: StonePriceRecord[], by: ItemSort): StonePriceRec
   );
 }
 
+function mostUsedName(recs: StonePriceRecord[]): string {
+  const cnt = new Map<string, number>();
+  for (const r of recs) {
+    const n = r.stoneName.trim();
+    if (n) cnt.set(n, (cnt.get(n) ?? 0) + 1);
+  }
+  return [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
 export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort = 'count', itemSort: ItemSort = 'date'): StoneGroup[] {
   const map = new Map<string, StonePriceRecord[]>();
   for (const r of records) {
@@ -168,7 +225,8 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
     const first = sorted[0];
     groups.push({
       key,
-      title: [first.stoneNumber.trim(), first.stoneName.trim()].filter(Boolean).join(' ') || '(이름 없음)',
+      // 띄어쓰기만 다른 표기가 섞이면 가장 많이 쓴 표기를 제목으로
+      title: [first.stoneNumber.trim(), mostUsedName(recs)].filter(Boolean).join(' ') || '(이름 없음)',
       records: sorted,
       vendorCount: new Set(recs.map((r) => r.vendor.trim())).size,
       latest: recs.reduce((m, r) => { const k = r.date + 'T' + r.updatedAt; return k > m ? k : m; }, ''),
@@ -191,20 +249,16 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
 // ───── 단가 흐름 (같은 조건의 단가를 날짜별로 묶음) ─────
 
 /** 같은 거래처·석재·규격·작업지·운송경로·통화·단위면 같은 「단가 흐름」. 새 단가 추가 시 날짜만 다른 기록이 쌓임 */
-export function seriesKey(r: StonePriceRecord): string {
-  return [r.vendor, r.stoneNumber, r.stoneName, r.thickness, r.finish, r.width, r.workLocation, r.route ?? '', r.currency, r.priceUnit]
-    .map((x) => String(x ?? '').trim())
-    .join('|');
-}
-
 /**
- * 단가 흐름(그래프) 묶음 기준 — 사용자 지정(2026-12-08): 거래처 + 석종이름 + 두께 + 마감 + 작업지 + 경로가 같으면 같은 흐름.
- * 폭(W)·석번은 달라도 한 그래프에 모임. 달러/원·헤베/미터처럼 숫자를 비교할 수 없는 건 나눔.
- * (목록 카드는 그대로 seriesKey 기준 — 거래처별 비교·최저가 유지)
+ * 카드 묶음 키 (2026-12-08 사용자 확정): 거래처·석번·석종이름(띄어쓰기 무시)·두께·마감(순서 무시)·보수·작업지·경로·통화·단위.
+ * 규격(W)는 카드 조건에서 빼고 카드 안 하위 줄로 보여 줌.
  */
+export function seriesKey(r: StonePriceRecord): string {
+  return [r.vendor.trim(), r.stoneNumber.trim(), NS(r.stoneName), r.thickness.trim(), finKey(r.finish), String(r.repair ?? '').trim(), r.workLocation.trim(), routeOf(r), r.currency, r.priceUnit].join('|');
+}
+/** 단가 흐름(그래프) 키 = 카드 키 + 규격(W). 그래프는 카드 대표 규격만 */
 export function flowKey(r: StonePriceRecord): string {
-  const name = r.stoneName.trim() || '#' + r.stoneNumber.trim();
-  return [r.vendor.trim(), name, r.thickness.trim(), splitFinish(r.finish).sort().join('/'), r.workLocation.trim(), (r.route ?? '').trim(), r.currency, r.priceUnit].join('|');
+  return seriesKey(r) + '|' + W6(r);
 }
 export function buildFlows(records: StonePriceRecord[]): Map<string, StonePriceRecord[]> {
   const m = new Map<string, StonePriceRecord[]>();
@@ -229,12 +283,31 @@ export function buildSeries(records: StonePriceRecord[]): Map<string, StonePrice
     if (arr) arr.push(r);
     else byKey.set(k, [r]);
   }
+  // 카드 대표 = 600W(미입력 포함) 최신 기록, 없으면 가장 최신. 값 = [대표, ...카드의 나머지 기록]
   const out = new Map<string, StonePriceRecord[]>();
   for (const arr of byKey.values()) {
     arr.sort(newestFirst);
-    out.set(arr[0].id, arr);
+    const rep = arr.find((a) => W6(a) === '600W') ?? arr[0];
+    out.set(rep.id, [rep, ...arr.filter((a) => a !== rep)]);
   }
   return out;
+}
+
+/** 카드 안 규격(W) 하위 줄: 대표와 다른 W별 최신·직전 기록, 규격 이름 순 */
+export function widthSubs(rep: StonePriceRecord, card: StonePriceRecord[]): { w: string; now: StonePriceRecord; prev?: StonePriceRecord }[] {
+  const m = new Map<string, StonePriceRecord[]>();
+  for (const r of card) {
+    const w = W6(r);
+    if (w === W6(rep)) continue;
+    if (!m.has(w)) m.set(w, []);
+    m.get(w)!.push(r);
+  }
+  return [...m.entries()]
+    .map(([w, list]) => {
+      list.sort(newestFirst);
+      return { w, now: list[0], prev: list[1] };
+    })
+    .sort((a, b) => a.w.localeCompare(b.w, 'ko', { numeric: true }));
 }
 
 /**
@@ -266,9 +339,10 @@ export function isDuplicate(a: Partial<StonePriceRecord>, b: StonePriceRecord): 
     n(a.date) === n(b.date) &&
     n(a.vendor) === n(b.vendor) &&
     n(a.stoneNumber) === n(b.stoneNumber) &&
-    n(a.stoneName) === n(b.stoneName) &&
+    NS(a.stoneName) === NS(b.stoneName) &&
+    n(a.repair) === n(b.repair) &&
     n(a.thickness) === n(b.thickness) &&
-    n(a.finish) === n(b.finish) &&
+    finKey(a.finish) === finKey(b.finish) &&
     n(a.width) === n(b.width)
   );
 }
@@ -281,7 +355,7 @@ export function toBackupJSON(records: StonePriceRecord[]): string {
   return JSON.stringify({ app: BACKUP_APP_ID, version: 1, exportedAt: new Date().toISOString(), count: records.length, records, colors: customColors().map(({ value, hex }) => ({ value, hex })), finishes: customFinishes() }, null, 2);
 }
 
-const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'workLocation', 'route', 'quotationCompany', 'quantityUnit', 'memo'] as const;
+const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'repair', 'workLocation', 'route', 'quotationCompany', 'quantityUnit', 'memo'] as const;
 
 /** 백업 JSON 검증 + 정규화. 문제 있으면 throw(Error 메시지는 한국어) */
 /** 백업 JSON 안의 사용자 컬러 목록 (없으면 []) */
@@ -348,11 +422,11 @@ function csvCell(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '작업지', '운송경로', '통화', '단가', '추가단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
+const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '보수', '작업지', '운송경로', '통화', '단가', '추가단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
 
 export function toCSV(records: StonePriceRecord[]): string {
   const rows = records.map((r) =>
-    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
+    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.repair ?? '', r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
       .map(csvCell)
       .join(',')
   );
@@ -420,6 +494,7 @@ const CSV_ALIASES: Record<string, string[]> = {
   stoneType: ['구분', '종류'],
   color: ['컬러', '색상'],
   width: ['규격(W)', '규격(폭)', '규격', 'W', '폭'],
+  repair: ['보수'],
   workLocation: ['작업지', '작업'],
   route: ['운송경로', '경로', '운송'],
   currency: ['통화'],
@@ -502,8 +577,9 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
       stoneType: get('stoneType'),
       color: get('color'),
       width: normalizeWidth(get('width')),
+      repair: get('repair') ? repairTag(get('repair')) : '',
       workLocation: get('workLocation'),
-      route: get('route'),
+      route: routeOf({ workLocation: get('workLocation'), route: get('route') }),
       currency,
       price,
       extraPrices,

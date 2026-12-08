@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
-import { CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, addCustomFinish, allFinishes, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
-import { formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, todayISO, uuid } from '../utils';
+import { REPAIRS, CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, addCustomFinish, allFinishes, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
+import { NS, formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, routeOf, todayISO, uuid } from '../utils';
+import { confirmSameStone } from '../sameStone';
 import { db } from '../db';
 import ChipField from './ChipField';
 import ColorField from './ColorField';
@@ -26,6 +27,7 @@ interface Draft {
   stoneType: string;
   color: string;
   width: string;
+  repair: string;
   workLocation: string;
   route: string;
   currency: Currency;
@@ -39,13 +41,13 @@ interface Draft {
 function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
   if (!r)
     return {
-      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH,
+      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH, repair: '',
       workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', quotationCompany: '', quantity: '', memo: '',
     };
   return {
     date: mode === 'copy' || mode === 'update' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
-    stoneType: r.stoneType, color: r.color, width: r.width, workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
+    stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
     price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit === 'M' ? 'm' : r.quantityUnit}` : String(r.quantity),
     memo: r.memo,
@@ -69,7 +71,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
 
   // 같은 석재(석번+석종이름)의 다른 기록
   const sameStone = (no: string, name: string, exceptId?: string) =>
-    allRecords.filter((r) => r.id !== exceptId && r.stoneNumber.trim() === no.trim() && r.stoneName.trim() === name.trim() && (no.trim() || name.trim()));
+    allRecords.filter((r) => r.id !== exceptId && r.stoneNumber.trim() === no.trim() && NS(r.stoneName) === NS(name) && (no.trim() || name.trim()));
 
   // 석번·석종이름을 입력하면, 컬러를 직접 고르지 않은 경우 같은 석재 기록의 컬러를 자동으로 채움
   const colorTouched = useRef(!!d.color);
@@ -91,6 +93,8 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       { label: '국내', options: [...DOMESTIC_VENDORS, ...extra.filter((v) => !isImportVendor(v))] },
     ];
   }, [allRecords]);
+  // 보수 칩: 해남고흥석이거나, 이미 보수 값이 있거나, 같은 석종이름 기록에 보수가 있을 때만
+  const showRepair = !!d.repair || NS(d.stoneName).includes('해남고흥') || (!!NS(d.stoneName) && allRecords.some((r) => NS(r.stoneName) === NS(d.stoneName) && r.repair));
   const routeOptions = useMemo(() => {
     const extra = [...new Set(allRecords.map((r) => (r.route ?? '').trim()).filter(Boolean))].filter((v) => !ROUTES.includes(v));
     return [...ROUTES, ...extra];
@@ -125,21 +129,29 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       return;
     }
 
+    // 같은 돌 확인: 새 이름(띄어쓰기 무시)이 기존에 없고 비슷한 이름이 있으면 물어봄. 수정 모드는 이름을 바꿨을 때만
+    const stone = { stoneName: d.stoneName.trim(), stoneNumber: d.stoneNumber.trim() };
+    if (!(mode === 'edit' && initial && NS(initial.stoneName) === NS(stone.stoneName))) {
+      await confirmSameStone([stone], allRecords.filter((r) => r.id !== initial?.id || mode !== 'edit'));
+    }
+
     const q = parseQuantity(d.quantity);
     const now = new Date().toISOString();
     const rec: StonePriceRecord = {
       id: mode === 'edit' && initial ? initial.id : uuid(),
       date: d.date,
       vendor: d.vendor.trim(),
-      stoneNumber: d.stoneNumber.trim(),
-      stoneName: d.stoneName.trim(),
+      stoneNumber: stone.stoneNumber,
+      stoneName: stone.stoneName,
       finish: d.finish.split('/').map((x) => x.trim()).filter(Boolean).join('/'),
       thickness: normalizeThickness(d.thickness),
       stoneType: d.stoneType.trim(),
       color: d.color.trim(),
       width: normalizeWidth(d.width),
+      repair: d.repair,
       workLocation: d.workLocation.trim(),
-      route: d.route.trim().replace(/\s*[-~→>]\s*/g, '-'),
+      // 작업지 하문 + 경로 빈칸 → 하문-인천
+      route: routeOf({ workLocation: d.workLocation, route: d.route.trim().replace(/\s*[-~→>]\s*/g, '-') }),
       currency: d.currency,
       price: prices![0],
       extraPrices: prices!.slice(1),
@@ -219,21 +231,11 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             <label className="field-label" htmlFor="in-date">견적받은 날짜</label>
             <div className="row">
               <input id="in-date" ref={dateRef} type="date" className="input grow" value={d.date} onChange={(e) => set('date', e.target.value)} />
-              <button
-                type="button"
-                className="btn-outline"
-                onClick={() => {
-                  const el = dateRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-                  try {
-                    el?.showPicker?.();
-                  } catch {
-                    el?.focus();
-                  }
-                  if (!el?.showPicker) el?.focus();
-                }}
-              >
+              {/* 투명한 날짜 입력을 덮어씌움: 아이폰은 직접 탭해야 달력이 뜸 (미리보기 안에서는 showPicker가 막힘) */}
+              <span className="btn-outline date-pick">
                 📅 달력 선택
-              </button>
+                <input type="date" aria-label="달력에서 날짜 선택" value={d.date} onChange={(e) => set('date', e.target.value)} />
+              </span>
             </div>
             {errors.date && <div className="field-error">{errors.date}</div>}
           </div>
@@ -244,7 +246,18 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
           <ChipField label="규격 (W)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
-          <ChipField label="작업지" options={WORK_LOCATIONS} value={d.workLocation} onChange={(v) => set('workLocation', v)} custom />
+          {showRepair && <ChipField label="보수" options={REPAIRS} value={d.repair} onChange={(v) => set('repair', v)} />}
+          <ChipField
+            label="작업지"
+            options={WORK_LOCATIONS}
+            value={d.workLocation}
+            onChange={(v) => {
+              set('workLocation', v);
+              // 하문을 고르면 경로는 하문-인천
+              if (v === '하문') set('route', '하문-인천');
+            }}
+            custom
+          />
           <ChipField label="운송 경로" options={routeOptions} value={d.route} onChange={(v) => set('route', v)} custom placeholder="예: 하문-인천" />
 
           <div className={'field' + (errors.price ? ' has-error' : '')} id="f-price">

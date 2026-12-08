@@ -10,6 +10,7 @@ import Settings from './components/Settings';
 import PricePickSheet, { buyUrl, canBuy } from './components/BuySheet';
 import { DialogHost, alertDialog, confirmDialog } from './components/Dialog';
 import PasteAssistant from './components/PasteAssistant';
+import ClearButton from './components/ClearButton';
 
 type FormState = { mode: 'new' | 'edit' | 'copy' | 'update'; record: StonePriceRecord | null } | null;
 
@@ -133,7 +134,7 @@ export default function App() {
   // 단가 흐름: 같은 조건 기록을 묶고, 목록에는 최신 기록만
   const series = useMemo(() => buildSeries(all), [all]);
   const latestAll = useMemo(() => [...series.values()].map((h) => h[0]), [series]);
-  // 그래프용 흐름: 석종이름 + 두께 + 마감이 같으면 거래처·조건이 달라도 한 흐름
+  // 그래프용 흐름: 카드 조건 + 규격(W). 그래프는 카드 대표 규격만
   const flows = useMemo(() => buildFlows(all), [all]);
 
   const filtered = useMemo(() => latestAll.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [latestAll, filters, deferredQuery]);
@@ -357,6 +358,8 @@ export default function App() {
                     key={r.id}
                     r={r}
                     history={flows.get(flowKey(r)) ?? [r]}
+                    card={series.get(r.id) ?? [r]}
+                    onUpdateSub={(rec) => setForm({ mode: 'update', record: rec })}
                     lowest={low.has(r.id)}
                     open={openId === r.id}
                     onToggle={() => setOpenId((cur) => (cur === r.id ? null : r.id))}
@@ -406,6 +409,7 @@ export default function App() {
       {settingsOpen && <Settings records={all} onClose={() => setSettingsOpen(false)} toast={toast} />}
       {buying && <PricePickSheet key={buying.id} r={buying} onClose={() => setBuying(null)} />}
       <DialogHost />
+      <ClearButton />
       <div className={'toast' + (toastMsg ? ' show' : '')} role="status" aria-live="polite">
         {toastMsg}
       </div>

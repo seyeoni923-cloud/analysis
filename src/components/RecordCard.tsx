@@ -1,11 +1,15 @@
 import type { StonePriceRecord } from '../types';
 import { qtyUnitLabel, vendorColor } from '../options';
-import { formatPrice, formatRecordAmount, splitFinish, unitCaption } from '../utils';
+import { formatPrice, formatRecordAmount, splitFinish, unitCaption, widthSubs } from '../utils';
 
 interface Props {
   r: StonePriceRecord; // 이 흐름의 최신 기록
   /** 같은 흐름(석종이름+두께+마감)의 단가 기록 전체(최신순, r 포함). 2건 이상이면 「단가 흐름」 표시 */
   history: StonePriceRecord[];
+  /** 이 카드(같은 돌)의 기록 전체 — 규격(W) 하위 줄 계산용 */
+  card: StonePriceRecord[];
+  /** 하위 줄의 「업데이트」: 그 규격 기록 기준으로 업데이트 */
+  onUpdateSub: (rec: StonePriceRecord) => void;
   lowest: boolean;
   open: boolean;
   onToggle: () => void;
@@ -50,12 +54,14 @@ function Spark({ list }: { list: StonePriceRecord[] }) {
   );
 }
 
-export default function RecordCard({ r, history, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
+export default function RecordCard({ r, history, card, onUpdateSub, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
   const strip = vendorColor(r.vendor); // 왼쪽 색 띠 = 거래처 색
   const sub = [r.workLocation, r.route].filter(Boolean).join(' · ');
   // 마감은 하나씩 작은 태그로, 두께·W는 글자로
   const finishes = splitFinish(r.finish);
-  const specRest = [r.thickness, r.width].filter(Boolean).join(' · ');
+  const specRest = [r.thickness, r.width, r.repair].filter(Boolean).join(' · ');
+  // 대표와 다른 규격(W)은 카드 안 한 줄씩: └ 800W  $58  ▼$2  26.12.05
+  const subs = widthSubs(r, card);
   const prev = history[history.findIndex((h) => h.id === r.id) + 1];
 
   return (
@@ -96,6 +102,28 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
         </div>
       )}
 
+      {subs.length > 0 && (
+        <div className="pcard-subs">
+          {subs.map((x) => (
+            <div key={x.w} className="psub">
+              <span className="psub-w">{x.w}</span>
+              <span className="psub-price">
+                {formatRecordAmount(x.now)}
+                {x.now.priceUnit !== r.priceUnit && <small> {unitCaption(x.now.priceUnit)}</small>}
+              </span>
+              <span className="psub-delta">{x.prev ? <Delta now={x.now} prev={x.prev} /> : null}</span>
+              <span className="psub-date">{x.now.date.slice(2).replace(/-/g, '.')}</span>
+              {open && (
+                <span className="psub-act">
+                  <button type="button" className="link sm" onClick={() => onUpdateSub(x.now)}>업데이트</button>
+                  <button type="button" className="link sm" onClick={() => onEdit(x.now)}>수정</button>
+                  <button type="button" className="link sm danger" onClick={() => onDelete(x.now)}>삭제</button>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {open && (
         <div className="pcard-detail">
           <dl>
@@ -117,7 +145,6 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
                   <li key={h.id} className={h.id === r.id ? 'now' : ''}>
                     <span className="flow-date">
                       {h.date}
-                      {h.width !== r.width && <small className="flow-vendor"><em>{h.width || '폭 미입력'}</em></small>}
                     </span>
                     <span className="flow-price">{formatRecordAmount(h)}{h.priceUnit !== r.priceUnit && <small> {unitCaption(h.priceUnit)}</small>}</span>
                     <span className="flow-delta">{history[i + 1] ? <Delta now={h} prev={history[i + 1]} /> : <span className="delta same">처음</span>}</span>

@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../db';
 import type { StonePriceRecord } from '../types';
-import { CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
+import { REPAIRS, CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
 import ChipField from './ChipField';
-import { formatPrice, isDuplicate, normalizeThickness, normalizeWidth, todayISO, unitCaption, uuid } from '../utils';
+import { NS, formatPrice, isDuplicate, normalizeThickness, normalizeWidth, routeOf, todayISO, unitCaption, uuid } from '../utils';
+import { confirmSameStone } from '../sameStone';
 import { PASTE_EXAMPLE, applyReply, fillFromExisting, newDraft, nextQuestion, parsePaste, rowProblem, type Draft, type PasteRow } from '../paste';
 import { alertDialog, confirmDialog } from './Dialog';
 
@@ -67,7 +68,7 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
     const seen = new Set<string>();
     const out: { stoneNumber: string; stoneName: string }[] = [];
     for (const r of sorted) {
-      const k = r.stoneNumber.trim() + '|' + r.stoneName.trim();
+      const k = r.stoneNumber.trim() + '|' + NS(r.stoneName);
       if (k === '|' || seen.has(k)) continue;
       seen.add(k);
       out.push({ stoneNumber: r.stoneNumber.trim(), stoneName: r.stoneName.trim() });
@@ -131,7 +132,9 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
   }
 
   function patch(key: string, p: Partial<PasteRow>) {
-    setDraft((d) => (d ? { ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, ...p, changed: Object.keys(p) } : r)) } : d));
+    // 작업지를 하문으로 바꾸면 경로도 하문-인천
+    const q = p.workLocation === '하문' ? { ...p, route: '하문-인천' } : p;
+    setDraft((d) => (d ? { ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, ...q, changed: Object.keys(q) } : r)) } : d));
   }
 
   async function restart() {
@@ -159,9 +162,14 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
     }
     if (bad.length && !(await confirmDialog(`${bad.map((r) => `${draft.rows.indexOf(r) + 1}번(${rowProblem(draft, r)})`).join(', ')}은 저장할 수 없어요.\n나머지 ${good.length}건만 저장할까요?`, { title: '일부만 저장', okText: '저장' }))) return;
 
+    // 같은 돌 확인 (같은 이름은 한 번만 물어봄)
+    const names = good.map((r) => ({ stoneName: r.stoneName.trim(), stoneNumber: r.stoneNumber.trim() }));
+    await confirmSameStone(names, records);
+
     const now = new Date().toISOString();
-    const recs: StonePriceRecord[] = good.map((r) => {
-      const same = r.prev ?? records.find((x) => x.stoneNumber.trim() === r.stoneNumber && x.stoneName.trim() === r.stoneName && (x.color || x.stoneType));
+    const recs: StonePriceRecord[] = good.map((r0, gi) => {
+      const r = { ...r0, ...names[gi] };
+      const same = r.prev ?? records.find((x) => x.stoneNumber.trim() === r.stoneNumber && NS(x.stoneName) === NS(r.stoneName) && (x.color || x.stoneType));
       const memo = [...r.note, '대화 붙여넣기로 추가'].join(' / ');
       return {
         id: uuid(),
@@ -174,8 +182,9 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
         stoneType: same?.stoneType ?? '',
         color: same?.color ?? '',
         width: normalizeWidth(r.width),
+        repair: r.repair ?? '',
         workLocation: r.workLocation.trim(),
-        route: r.route.trim(),
+        route: routeOf({ workLocation: r.workLocation, route: r.route.trim() }),
         currency: r.currency,
         price: r.prices[0],
         extraPrices: r.prices.slice(1),
@@ -419,6 +428,7 @@ function RowCard({
                 ))
               : tag('finish', '마감')}
             {r.width && tag('width', 'W')}
+            {r.repair && <span className={'pa-tag' + ch('repair')}>{r.repair}</span>}
             {tag('workLocation', '작업지')}
             {(r.currency === 'USD' || r.route) && tag('route', '경로')}
           </div>
@@ -474,6 +484,7 @@ function RowCard({
           <ChipField label="두께" options={THICKNESSES} value={r.thickness} onChange={(v) => onPick('thickness', v)} custom />
           <ChipField label="마감" options={finishes} value={r.finish} onChange={(v) => onPick('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="규격 (W)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', v)} custom />
+          {(r.repair || NS(r.stoneName).includes('해남고흥')) && <ChipField label="보수" options={REPAIRS} value={r.repair} onChange={(v) => onPatch({ repair: v })} />}
           <ChipField label="작업지" options={WORK_LOCATIONS} value={r.workLocation} onChange={(v) => onPick('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routes} value={r.route} onChange={(v) => onPick('route', v)} custom placeholder="예: 하문-인천" />
           <div className="field">

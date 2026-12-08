@@ -12,6 +12,8 @@ export interface StonePriceRecord {
   stoneType: string; // 구분
   color: string; // 컬러
   width: string; // 규격(W) "800W"
+  /** 보수 구분 (v10): '' / '보수' / '보수X'. 지금은 해남고흥석만 */
+  repair: string;
   workLocation: string; // 작업지
   route: string; // 운송 경로 "하문-인천" (v2 추가, 없으면 '')
   currency: Currency;

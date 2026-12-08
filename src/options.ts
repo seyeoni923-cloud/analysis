@@ -18,6 +18,9 @@ export const STONE_TYPES = ['화강석', '대리석', '라임스톤'];
 export const WIDTHS = ['600W', '700W', '800W', '900W'];
 export const DEFAULT_WIDTH = '600W'; // 새 단가 추가 시 기본 선택
 
+/** 보수 구분 (지금은 해남고흥석만) */
+export const REPAIRS = ['보수', '보수X'];
+
 export const WORK_LOCATIONS = ['산지', '내주(청도)', '하문', '국내'];
 export const UNASSIGNED = '미지정';
 

@@ -355,3 +355,17 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .flow-vendor { display: block; font-size: 11px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flow-vendor em { font-style: normal; font-weight: 500; color: var(--muted); }
 .flow-date { min-width: 0; }
+.pcard-subs { margin: 6px 0 2px; border-top: 1px dashed var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.psub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; padding: 2px 2px 2px 14px; position: relative; }
+.psub::before { content: '└'; position: absolute; left: 0; color: var(--muted); }
+.psub-w { font-weight: 700; min-width: 52px; }
+.psub-price { font-weight: 700; }
+.psub-date { color: var(--muted); font-size: 12px; margin-left: auto; }
+.psub-act { flex-basis: 100%; display: flex; gap: 4px; justify-content: flex-end; }
+.date-pick { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; }
+.date-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; border: 0; margin: 0; padding: 0; -webkit-appearance: none; appearance: none; }
+.date-pick input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+/* 입력칸 × 지우기 */
+.input:not([type='date']), textarea.input { padding-right: 38px; }
+#clr-x { position: fixed; z-index: 9999; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #c7ccd4; color: #fff; font-size: 18px; line-height: 30px; text-align: center; padding: 0; display: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#clr-x:active { background: #9aa1ab; }
