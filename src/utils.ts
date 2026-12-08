@@ -125,7 +125,7 @@ export function groupKey(r: StonePriceRecord): string {
   return `${r.stoneNumber.trim()}|${r.stoneName.trim()}`;
 }
 
-export type GroupSort = 'count' | 'recent' | 'name';
+export type GroupSort = 'count' | 'recent' | 'name' | 'price';
 export type ItemSort = 'date' | 'price';
 
 export const GROUP_SORTS: { value: GroupSort; label: string }[] = [
@@ -175,7 +175,14 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
     });
   }
   const byName = (a: StoneGroup, b: StoneGroup) => a.title.localeCompare(b.title, 'ko', { numeric: true });
-  if (groupSort === 'count') groups.sort((a, b) => b.records.length - a.records.length || byName(a, b));
+  // 단가순: 석재 묶음도 가장 낮은 단가가 싼 순 (달러→원, 헤베→미터→개→파렛트 순으로 따로 비교)
+  const low = (g: StoneGroup) => sortItems(g.records, 'price')[0];
+  if (groupSort === 'price')
+    groups.sort((a, b) => {
+      const x = low(a), y = low(b);
+      return (CUR_ORDER[x.currency] ?? 9) - (CUR_ORDER[y.currency] ?? 9) || (UNIT_ORDER[x.priceUnit] ?? 9) - (UNIT_ORDER[y.priceUnit] ?? 9) || x.price - y.price || byName(a, b);
+    });
+  else if (groupSort === 'count') groups.sort((a, b) => b.records.length - a.records.length || byName(a, b));
   else if (groupSort === 'recent') groups.sort((a, b) => b.latest.localeCompare(a.latest) || byName(a, b));
   else groups.sort(byName);
   return groups;

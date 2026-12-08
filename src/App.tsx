@@ -135,7 +135,7 @@ export default function App() {
   const latestAll = useMemo(() => [...series.values()].map((h) => h[0]), [series]);
 
   const filtered = useMemo(() => latestAll.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [latestAll, filters, deferredQuery]);
-  const groups = useMemo(() => groupRecords(filtered, 'count', sort.item), [filtered, sort]);
+  const groups = useMemo(() => groupRecords(filtered, sort.item === 'price' ? 'price' : 'count', sort.item), [filtered, sort]);
   const scrolled = useRef(false);
   useEffect(() => {
     if (scrolled.current || records === undefined) return;
@@ -204,7 +204,11 @@ export default function App() {
               aria-label={c.label}
               title={c.label}
               aria-pressed={filters.color === c.value}
-              onClick={() => setF('color', c.value)}
+              onClick={() => {
+                // 컬러를 고르면 단가 낮은 순으로 보여 줌
+                if (filters.color !== c.value) setSort((s) => ({ ...s, item: 'price' }));
+                setF('color', c.value);
+              }}
             />
           ))}
         </div>
