@@ -198,13 +198,13 @@ export function seriesKey(r: StonePriceRecord): string {
 }
 
 /**
- * 단가 흐름(그래프) 묶음 기준 — 사용자 지정(2026-12-08): 석종이름 + 두께 + 마감만 같으면 같은 흐름.
- * 거래처·폭·작업지·경로가 달라도 한 그래프에 모임. 단, 달러/원·헤베/미터처럼 숫자를 비교할 수 없는 건 나눔.
+ * 단가 흐름(그래프) 묶음 기준 — 사용자 지정(2026-12-08): 거래처 + 석종이름 + 두께 + 마감 + 작업지 + 경로가 같으면 같은 흐름.
+ * 폭(W)·석번은 달라도 한 그래프에 모임. 달러/원·헤베/미터처럼 숫자를 비교할 수 없는 건 나눔.
  * (목록 카드는 그대로 seriesKey 기준 — 거래처별 비교·최저가 유지)
  */
 export function flowKey(r: StonePriceRecord): string {
   const name = r.stoneName.trim() || '#' + r.stoneNumber.trim();
-  return [name, r.thickness.trim(), splitFinish(r.finish).sort().join('/'), r.currency, r.priceUnit].join('|');
+  return [r.vendor.trim(), name, r.thickness.trim(), splitFinish(r.finish).sort().join('/'), r.workLocation.trim(), (r.route ?? '').trim(), r.currency, r.priceUnit].join('|');
 }
 export function buildFlows(records: StonePriceRecord[]): Map<string, StonePriceRecord[]> {
   const m = new Map<string, StonePriceRecord[]>();

@@ -91,7 +91,6 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
         <div className="pcard-trend" onClick={onToggle}>
           <span>
             {r.date.slice(2).replace(/-/g, '.')} 견적 · 이전 {formatPrice(prev.price, prev.currency)}
-            {prev.vendor !== r.vendor && ` (${prev.vendor})`}
           </span>
           <Delta now={r} prev={prev} />
         </div>
@@ -118,10 +117,7 @@ export default function RecordCard({ r, history, lowest, open, onToggle, onUpdat
                   <li key={h.id} className={h.id === r.id ? 'now' : ''}>
                     <span className="flow-date">
                       {h.date}
-                      <small className="flow-vendor" style={{ color: vendorColor(h.vendor) }}>
-                        {h.vendor}
-                        {[h.width, h.workLocation, h.route].filter(Boolean).length > 0 && <em> · {[h.width, h.workLocation, h.route].filter(Boolean).join(' · ')}</em>}
-                      </small>
+                      {h.width !== r.width && <small className="flow-vendor"><em>{h.width || '폭 미입력'}</em></small>}
                     </span>
                     <span className="flow-price">{formatRecordAmount(h)}{h.priceUnit !== r.priceUnit && <small> {unitCaption(h.priceUnit)}</small>}</span>
                     <span className="flow-delta">{history[i + 1] ? <Delta now={h} prev={history[i + 1]} /> : <span className="delta same">처음</span>}</span>
