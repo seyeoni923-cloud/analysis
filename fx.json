@@ -1,10 +1,10 @@
 {
   "currency": "USD",
-  "rate": 1333.9,
-  "base": 1321,
+  "rate": 1332.7,
+  "base": 1319.8,
   "provider": "하나은행",
-  "round": 683,
-  "quotedAt": "2026-12-09T01:05:23+09:00",
+  "round": 896,
+  "quotedAt": "2026-12-09T02:55:23+09:00",
   "source": "naver",
-  "fetchedAt": "2026-12-08T16:07:38.489Z"
+  "fetchedAt": "2026-12-08T17:56:19.088Z"
 }
