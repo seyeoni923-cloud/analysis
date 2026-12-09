@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type TouchEvent as RTouchEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
@@ -139,16 +139,53 @@ export default function App() {
   const flows = useMemo(() => buildFlows(all), [all]);
 
   // 규격 필터는 카드 안 규격 탭 중 하나라도 맞으면 (대표가 600W여도 500각 탭이 있으면 보여 줌)
-  const filtered = useMemo(
+  // 수입/국내 탭을 뺀 나머지 조건으로 거른 카드 (탭 건수 표시용)
+  const filteredAllSides = useMemo(
     () =>
       latestAll.filter(
         (r) =>
-          matchesFilters(r, { ...filters, width: '' }) &&
+          matchesFilters(r, { ...filters, width: '', side: '' }) &&
           (!filters.width || (series.get(r.id) ?? [r]).some((x) => matchesFilters(x, { ...EMPTY_FILTERS, width: filters.width }))) &&
           matchesSearch(r, deferredQuery),
       ),
     [latestAll, series, filters, deferredQuery],
   );
+  const sideCount = useMemo(() => {
+    const imp = filteredAllSides.filter((r) => isImportVendor(r.vendor)).length;
+    return { '': filteredAllSides.length, 수입: imp, 국내: filteredAllSides.length - imp } as Record<string, number>;
+  }, [filteredAllSides]);
+  const filtered = useMemo(
+    () => (filters.side ? filteredAllSides.filter((r) => (isImportVendor(r.vendor) ? '수입' : '국내') === filters.side) : filteredAllSides),
+    [filteredAllSides, filters.side],
+  );
+  // 수입 | 전체 | 국내 — 목록을 오른쪽으로 밀면 수입 쪽, 왼쪽으로 밀면 국내 쪽으로 한 칸
+  const SIDES = ['수입', '', '국내'];
+  const setSide = (v: string) => {
+    setFilters((p) => ({ ...p, side: v }));
+    setOpenId(null);
+  };
+  const swipe = useRef<{ x: number; y: number; ok: boolean } | null>(null);
+  const onTouchStart = (e: RTouchEvent) => {
+    const t = e.touches[0];
+    const el = e.target as HTMLElement;
+    // 화면 끝(뒤로가기 제스처), 카드 탭·입력칸 위에서는 밀기 안 함
+    const ok = t.clientX > 28 && t.clientX < window.innerWidth - 28 && !el.closest('.wtabs, input, textarea, select, .spark');
+    swipe.current = { x: t.clientX, y: t.clientY, ok };
+  };
+  const onTouchEnd = (e: RTouchEvent) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0?.ok) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
+    const i = SIDES.indexOf(filters.side);
+    const next = dx > 0 ? Math.max(0, i - 1) : Math.min(SIDES.length - 1, i + 1);
+    if (next !== i) {
+      setSide(SIDES[next]);
+      window.scrollTo({ top: Math.min(window.scrollY, (document.querySelector('.side-tabs') as HTMLElement | null)?.offsetTop ?? 0) });
+    }
+  };
   const groups = useMemo(() => groupRecords(filtered, sort.item === 'price' ? 'price' : 'count', sort.item), [filtered, sort]);
   const scrolled = useRef(false);
   useEffect(() => {
@@ -278,6 +315,16 @@ export default function App() {
           </div>
         </div>
 
+        {all.length > 0 && (
+          <div className="side-tabs" role="tablist" aria-label="수입 / 국내 거래처">
+            {SIDES.map((v) => (
+              <button key={v || 'all'} type="button" role="tab" aria-selected={filters.side === v} className={'side-tab' + (filters.side === v ? ' on' : '')} onClick={() => setSide(v)}>
+                {v || '전체'} <span>{sideCount[v]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {panelOpen && (
           <div className="panel">
             <FilterRow label="제품" options={['완제', '반제']} value={filters.product} onPick={(v) => setF('product', v)} onAll={() => setFilters((p) => ({ ...p, product: '' }))} />
@@ -321,7 +368,7 @@ export default function App() {
 
       </section>
 
-      <main className="list">
+      <main className="list" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {records === undefined ? (
           <div className="empty">불러오는 중…</div>
         ) : all.length === 0 ? (

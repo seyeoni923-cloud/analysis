@@ -1,5 +1,5 @@
 import type { Currency, Filters, PriceUnit, StonePriceRecord } from './types';
-import { PRICE_UNITS, UNASSIGNED, customColors, customFinishes } from './options';
+import { PRICE_UNITS, UNASSIGNED, customColors, customFinishes, isImportVendor } from './options';
 import { isUntouchedSeed } from './seed';
 
 export function uuid(): string {
@@ -219,6 +219,7 @@ export function matchesFilters(r: StonePriceRecord, f: Filters): boolean {
   if (f.vendor && r.vendor !== f.vendor) return false;
   if (f.stoneType && r.stoneType !== f.stoneType) return false;
   if (f.product && (productOf(r) || '완제') !== f.product) return false;
+  if (f.side && (isImportVendor(r.vendor) ? '수입' : '국내') !== f.side) return false;
   if (f.width && !W6(r).split('/').includes(f.width)) return false;
   return true;
 }

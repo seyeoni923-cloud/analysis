@@ -39,6 +39,8 @@ export interface Filters {
   workLocation: string;
   vendor: string;
   stoneType: string;
+  /** 수입/국내 (2026-12-09): '' 전체 / '수입' / '국내' */
+  side: string;
   /** 제품: '' 전체 / '완제' / '반제' */
   product: string;
   /** 규격(폭·각). 카드 안 규격 탭 중 하나라도 맞으면 보여 줌 */
@@ -53,5 +55,6 @@ export const EMPTY_FILTERS: Filters = {
   vendor: '',
   stoneType: '',
   product: '',
+  side: '',
   width: '',
 };
