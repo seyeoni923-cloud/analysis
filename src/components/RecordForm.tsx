@@ -47,7 +47,7 @@ function toTiers(r: StonePriceRecord, mode: Props['mode'], all: StonePriceRecord
   const t = priceTiers(r);
   if (t.length < 2) return [];
   const named = !t[0].key.startsWith('#');
-  const rows: Tier[] = t.map((x) => ({ label: named ? x.label : '', price: mode === 'update' ? '' : String(x.price), prev: x.price }));
+  const rows: Tier[] = t.map((x) => ({ label: named ? x.label : '', price: mode === 'update' || mode === 'copy' ? '' : String(x.price), prev: x.price }));
   // 업데이트: 예전 견적에만 있던 구간(예: 1500 이상)도 빈 줄로 보여 줌
   if (mode === 'update' && named) {
     const seen = new Set(t.map((x) => x.key));
@@ -82,7 +82,7 @@ function toDraft(r: StonePriceRecord | null, mode: Props['mode'], all: StonePric
     date: mode === 'copy' || mode === 'update' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
     stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', product: r.product === '반제' ? '반제' : '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
-    price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), tiers: toTiers(r, mode, all), quotationCompany: r.quotationCompany,
+    price: mode === 'update' || mode === 'copy' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), tiers: toTiers(r, mode, all), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit === 'M' ? 'm' : r.quantityUnit}` : String(r.quantity),
     memo: mode === 'update' ? memoForUpdate(r) : r.memo,
   };
@@ -347,7 +347,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
                   autoFocus={mode === 'update'}
                   inputMode="decimal"
                   value={d.price}
-                  placeholder={mode === 'update' && initial ? `이전 ${formatRecordAmount(initial)}` : '예: 27, 45,000'}
+                  placeholder={(mode === 'update' || mode === 'copy') && initial ? `${mode === 'copy' ? '복사한 단가' : '이전'} ${formatRecordAmount(initial)}` : '예: 27, 45,000'}
                   onChange={(e) => set('price', e.target.value)}
                 />
                 {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
@@ -378,7 +378,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
                         autoFocus={mode === 'update' && i === 0}
                         inputMode="decimal"
                         value={t.price}
-                        placeholder={t.prev != null ? `이전 ${formatPrice(t.prev, d.currency)}` : '단가'}
+                        placeholder={t.prev != null ? `${mode === 'copy' ? '복사' : '이전'} ${formatPrice(t.prev, d.currency)}` : '단가'}
                         onChange={(e) => setTier(i, { price: e.target.value })}
                       />
                       <button

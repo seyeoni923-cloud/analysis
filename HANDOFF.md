@@ -332,3 +332,5 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 사진 확대·이름 수정(2026-12-09): PhotoViewer 안 ZoomImg — 핀치(1~5배)·두 번 톡(1↔2.5배)·확대 중 끌기, 「원래 크기」 버튼. 저장된 1600px blob을 그대로 써서 추가 용량 없음. 데스크톱 dblclick은 터치 후 1초 안이면 무시(합성 dblclick이 확대를 되돌리던 문제). 이름: 썸네일 아래 「이름 ✎」 또는 🔍 → 이름 칸 바로 입력, 「이름 저장」/Enter/닫기 시 저장.
 - 사진 깨짐 수정(2026-12-10): 아이폰 사파리에서 IndexedDB에 넣은 큰 Blob을 나중에 못 읽어 크게 보기가 「?」로 깨짐 → 사진은 ArrayBuffer(data/thumbData)로 저장. 예전 Blob 사진은 사진첩을 열 때 upgradePhotos로 변환 시도, 원본을 못 읽으면 작은 사진으로 대신 보여 주고 「다시 넣어 주세요」 안내(ph-fallback). 스키마 인덱스 변화 없음 → Dexie 버전 그대로.
 - 사진 누르면 바로 크게 보기(🔍 버튼 없앰), 고르기는 왼쪽 위 ○(48px 영역 .ph-pick).
+- 입력칸 ×(2026-12-10): 아이폰에서 키보드가 올라오면 elementFromPoint가 빗나가 ×가 숨던 문제 → 두 기준(클라이언트·visualViewport 보정)으로 확인, 하단 바(.sheet-foot 등)에 확실히 가릴 때만 숨김. 포커스 후 350/700ms에 위치 다시 맞춤.
+- 「복사해서 추가」는 단가 칸을 비우고 placeholder 「복사한 단가 $8.75」(구간 단가도 「복사 $x」).

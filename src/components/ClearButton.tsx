@@ -27,8 +27,14 @@ export default function ClearButton() {
       if (!el || !document.body.contains(el) || !el.value) return;
       const r = el.getBoundingClientRect();
       if (r.width === 0) return;
-      const hit = document.elementFromPoint(r.right - 20, r.top + Math.min(r.height / 2, 20));
-      if (!hit || !(hit === el || el.contains(hit))) return;
+      // 아이폰은 키보드가 올라오면 화면 기준점이 바뀌어 elementFromPoint가 엉뚱한 곳을 집기도 함.
+      // 두 기준으로 확인하고, 하단 바·버튼 줄에 확실히 가려질 때만 숨김
+      const x = r.right - 20;
+      const y = r.top + Math.min(r.height / 2, 20);
+      const vv = window.visualViewport;
+      const hits = [document.elementFromPoint(x, y), vv ? document.elementFromPoint(x - vv.offsetLeft, y - vv.offsetTop) : null];
+      const onEl = hits.some((h) => h && (h === el || el.contains(h)));
+      if (!onEl && hits.some((h) => h?.closest('.sheet-foot, .bottom-bar, .ph-foot, .toast'))) return;
       const top = el instanceof HTMLTextAreaElement ? r.top + 6 : r.top + (r.height - 30) / 2;
       b.style.left = r.right - 34 + 'px';
       b.style.top = top + 'px';
@@ -37,6 +43,9 @@ export default function ClearButton() {
     const onFocusIn = (e: FocusEvent) => {
       cur.current = clearable(e.target) ? e.target : null;
       place();
+      // 키보드가 올라오며 칸이 움직인 뒤 한 번 더 맞춤
+      window.setTimeout(place, 350);
+      window.setTimeout(place, 700);
     };
     const onFocusOut = () =>
       window.setTimeout(() => {
