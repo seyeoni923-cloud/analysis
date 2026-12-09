@@ -14,6 +14,8 @@ export interface StonePriceRecord {
   width: string; // 규격(W) "800W"
   /** 보수 구분 (v10): '' / '보수' / '보수X'. 지금은 해남고흥석만 */
   repair: string;
+  /** 제품 (2026-12-09): '' = 완제, '반제' = 반제. 반제는 완제와 따로 비교 */
+  product?: string;
   workLocation: string; // 작업지
   route: string; // 운송 경로 "하문-인천" (v2 추가, 없으면 '')
   currency: Currency;
@@ -37,6 +39,8 @@ export interface Filters {
   workLocation: string;
   vendor: string;
   stoneType: string;
+  /** 제품: '' 전체 / '완제' / '반제' */
+  product: string;
   /** 규격(폭·각). 카드 안 규격 탭 중 하나라도 맞으면 보여 줌 */
   width: string;
 }
@@ -48,5 +52,6 @@ export const EMPTY_FILTERS: Filters = {
   workLocation: '',
   vendor: '',
   stoneType: '',
+  product: '',
   width: '',
 };

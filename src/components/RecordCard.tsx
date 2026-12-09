@@ -90,7 +90,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
   const tabName = (x: StonePriceRecord) => (sameWork ? x.route.trim() || sameWork : routeName(x));
   // 마감은 하나씩 작은 태그로, 두께·W는 글자로
   const finishes = splitFinish(r.finish);
-  const specRest = [r.thickness, widthText(groups.length > 1 ? W6(r) : r.width), r.repair].filter(Boolean).join(' · ');
+  const specRest = [r.thickness, widthText(groups.length > 1 ? W6(r) : r.width), r.repair, r.product === '반제' ? '반제' : ''].filter(Boolean).join(' · ');
   // 길이 구간 탭: 이 흐름(같은 규격)의 기록들에 나온 구간 전체. 최근 견적에 없는 구간은 마지막 받은 단가
   const upto = history.slice(Math.max(0, history.findIndex((h) => h.id === r.id))); // r과 그 이전 기록
   const tierMap = new Map<string, { key: string; label: string; pts: Pt[] }>();

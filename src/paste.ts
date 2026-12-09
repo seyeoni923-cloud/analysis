@@ -3,7 +3,7 @@
 //       → 단가가 나온 구간마다 기록 1건 → 같은 거래처·석재의 기존 기록이 하나뿐이면 빠진 칸을 그 기록에서 채움
 import type { Currency, PriceUnit, StonePriceRecord } from './types';
 import { ROUTES, THICKNESSES, VENDORS, WORK_LOCATIONS, allFinishes, isImportVendor } from './options';
-import { NS, W6, finKey, normalizeWidth, repairTag, routeOf, seriesKey, todayISO } from './utils';
+import { NS, W6, productOf, finKey, normalizeWidth, repairTag, routeOf, seriesKey, todayISO } from './utils';
 
 export interface PasteRow {
   key: string;
@@ -14,6 +14,8 @@ export interface PasteRow {
   width: string;
   /** 보수 구분 '' / '보수' / '보수X' */
   repair: string;
+  /** '' 완제 / '반제' */
+  product: string;
   workLocation: string;
   route: string;
   currency: Currency;
@@ -374,6 +376,8 @@ export function parsePaste(raw: string, records: StonePriceRecord[]): PasteResul
       finish: a.finish ?? ctx.finish ?? '',
       width: a.width ?? ctx.width ?? '',
       repair: '',
+      // 반제 / 반제품 / 半成品 / 毛板 → 반제
+      product: /반제|半成品|毛板/.test(seg) ? '반제' : '',
       workLocation: ctx.workLocation ?? '',
       route: ctx.route ?? '',
       currency,
@@ -390,7 +394,7 @@ export function parsePaste(raw: string, records: StonePriceRecord[]): PasteResul
   // 같은 내용 중복 제거
   const seen = new Set<string>();
   const uniq = rows.filter((r) => {
-    const k = [r.stoneNumber, r.stoneName, r.thickness, r.finish, r.width, r.route, r.prices.join('/')].join('|');
+    const k = [r.stoneNumber, r.stoneName, r.thickness, r.finish, r.width, r.product, r.route, r.prices.join('/')].join('|');
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -439,6 +443,7 @@ export function fillFromExisting(row: PasteRow, vendor: string, records: StonePr
       (r.stoneName ? NS(c.stoneName) === NS(r.stoneName) : true) &&
       c.currency === r.currency &&
       c.priceUnit === r.priceUnit &&
+      productOf(c) === (r.product === '반제' ? '반제' : '') &&
       FILL_FIELDS.every((f) =>
         f === 'width' ? !r.width || W6(c) === normalizeWidth(r.width) : !r[f] || !c[f] || (f === 'finish' ? finKey(c.finish) === finKey(r.finish) : String(c[f]).trim() === r[f]),
       ),

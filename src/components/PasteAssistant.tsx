@@ -183,6 +183,7 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
         color: same?.color ?? '',
         width: normalizeWidth(r.width),
         repair: r.repair ?? '',
+        product: r.product === '반제' ? '반제' : '',
         workLocation: r.workLocation.trim(),
         route: routeOf({ workLocation: r.workLocation, route: r.route.trim() }),
         currency: r.currency,
@@ -434,6 +435,7 @@ function RowCard({
               : tag('finish', '마감')}
             {r.width && tag('width', 'W')}
             {r.repair && <span className={'pa-tag' + ch('repair')}>{r.repair}</span>}
+            {r.product === '반제' && <span className="pa-tag">반제</span>}
             {tag('workLocation', '작업지')}
             {(r.currency === 'USD' || r.route) && tag('route', '경로')}
           </div>
@@ -488,6 +490,7 @@ function RowCard({
           </div>
           <ChipField label="두께" options={THICKNESSES} value={r.thickness} onChange={(v) => onPick('thickness', v)} custom />
           <ChipField label="마감" options={finishes} value={r.finish} onChange={(v) => onPick('finish', v)} multi onAdd={addCustomFinish} />
+          <ChipField label="제품" options={['완제', '반제']} value={r.product === '반제' ? '반제' : '완제'} onChange={(v) => onPatch({ product: v === '반제' ? '반제' : '' })} required />
           <ChipField label="규격 (폭·각)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', sameKindWidths(v, r.width))} custom multi />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={r.workLocation} onChange={(v) => onPick('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routes} value={r.route} onChange={(v) => onPick('route', v)} custom placeholder="예: 하문-인천" />

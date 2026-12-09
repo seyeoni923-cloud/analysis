@@ -28,6 +28,7 @@ interface Draft {
   color: string;
   width: string;
   repair: string;
+  product: string;
   workLocation: string;
   route: string;
   currency: Currency;
@@ -74,13 +75,13 @@ function memoForUpdate(r: StonePriceRecord): string {
 function toDraft(r: StonePriceRecord | null, mode: Props['mode'], all: StonePriceRecord[] = []): Draft {
   if (!r)
     return {
-      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH, repair: '',
+      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH, repair: '', product: '',
       workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', tiers: [], quotationCompany: '', quantity: '', memo: '',
     };
   return {
     date: mode === 'copy' || mode === 'update' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
-    stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
+    stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', product: r.product === '반제' ? '반제' : '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
     price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), tiers: toTiers(r, mode, all), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit === 'M' ? 'm' : r.quantityUnit}` : String(r.quantity),
     memo: mode === 'update' ? memoForUpdate(r) : r.memo,
@@ -209,6 +210,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       color: d.color.trim(),
       width: normalizeWidth(d.width),
       repair: d.repair,
+      product: d.product === '반제' ? '반제' : '',
       workLocation: d.workLocation.trim(),
       // 작업지 하문 + 경로 빈칸 → 하문-인천
       route: routeOf({ workLocation: d.workLocation, route: d.route.trim().replace(/\s*[-~→>]\s*/g, '-') }),
@@ -303,6 +305,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
 
           <ChipField fieldId="f-vendor" label="거래처" options={[]} groups={vendorGroups} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
 
+          <ChipField label="제품" options={['완제', '반제']} value={d.product === '반제' ? '반제' : '완제'} onChange={(v) => set('product', v === '반제' ? '반제' : '')} required />
           <ChipField label="마감" options={allFinishes()} value={d.finish} onChange={(v) => set('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />

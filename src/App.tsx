@@ -158,7 +158,7 @@ export default function App() {
   }, [records, view0]);
   const showBackupNag = !backupDismissed && needsBackup(all, lastBackup);
 
-  const panelCount = [filters.workLocation, filters.vendor, filters.stoneType, filters.width].filter(Boolean).length;
+  const panelCount = [filters.workLocation, filters.vendor, filters.stoneType, filters.width, filters.product].filter(Boolean).length;
   const activeCount = Object.values(filters).filter(Boolean).length + (query.trim() ? 1 : 0);
   const resetAll = () => {
     setFilters(EMPTY_FILTERS);
@@ -280,6 +280,7 @@ export default function App() {
 
         {panelOpen && (
           <div className="panel">
+            <FilterRow label="제품" options={['완제', '반제']} value={filters.product} onPick={(v) => setF('product', v)} onAll={() => setFilters((p) => ({ ...p, product: '' }))} />
             <FilterRow label="규격" options={widthOpts} value={filters.width} onPick={(v) => setF('width', v)} onAll={() => setFilters((p) => ({ ...p, width: '' }))} />
             <FilterRow label="작업지" options={workOpts} value={filters.workLocation} onPick={(v) => setF('workLocation', v)} onAll={() => setFilters((p) => ({ ...p, workLocation: '' }))} />
             <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
