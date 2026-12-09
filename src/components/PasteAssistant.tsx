@@ -488,7 +488,7 @@ function RowCard({
           </div>
           <ChipField label="두께" options={THICKNESSES} value={r.thickness} onChange={(v) => onPick('thickness', v)} custom />
           <ChipField label="마감" options={finishes} value={r.finish} onChange={(v) => onPick('finish', v)} multi onAdd={addCustomFinish} />
-          <ChipField label="규격 (W)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', v)} custom />
+          <ChipField label="규격 (폭·각)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', v)} custom />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={r.workLocation} onChange={(v) => onPick('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routes} value={r.route} onChange={(v) => onPick('route', v)} custom placeholder="예: 하문-인천" />
           <div className="field">

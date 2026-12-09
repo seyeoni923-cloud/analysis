@@ -78,7 +78,10 @@ export function normalizeWidth(v: string): string {
   const s = v.trim();
   // 폭 표기는 두께 30T처럼 숫자 뒤 W로 통일: "800" / "800폭" / "W800" / "800w" → "800W"
   const m = s.match(/^(?:[wW]\s*)?(\d+)\s*(?:폭|[wW])?$/);
-  return m ? m[1] + 'W' : s;
+  if (m) return m[1] + 'W';
+  // 각재·판재 규격 「500 각」 「500角」 → 「500각」
+  const g = s.match(/^(\d+)\s*(?:각|角)$/);
+  return g ? g[1] + '각' : s;
 }
 
 export function splitFinish(f: string): string[] {

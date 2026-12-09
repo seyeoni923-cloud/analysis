@@ -306,7 +306,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="마감" options={allFinishes()} value={d.finish} onChange={(v) => set('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
-          <ChipField label="규격 (W)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
+          <ChipField label="규격 (폭·각)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
           <ChipField
             label="작업지"
             options={WORK_LOCATIONS}

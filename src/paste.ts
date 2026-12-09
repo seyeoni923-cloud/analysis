@@ -238,6 +238,9 @@ function extract(seg: string, dict: Dict): Attrs {
   if ((m = s.match(/(?:^|[^a-z])w\s*(\d{3,4})(?!\d)/i) || s.match(/(\d{3,4})\s*(?:w(?![a-z])|폭|宽)/i) || s.match(/宽\s*(\d{3,4})/))) {
     a.width = m[1] + 'W';
     cut(m);
+  } else if ((m = s.match(/(\d{3,4})\s*(?:각|角)/))) {
+    a.width = m[1] + '각';
+    cut(m);
   }
 
   // 마감 (긴 이름부터, 여러 개면 「/」)
