@@ -390,7 +390,8 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .wtab .tab-star { font-style: normal; color: #16a34a; margin-left: 3px; }
 
 /* 수입 | 전체 | 국내 (2026-12-09) — 목록을 좌우로 밀어도 바뀜 */
-.side-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: -2px; padding: 4px; border-radius: 12px; background: #eef0f4; }
-.side-tab { height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-size: 15px; font-weight: 700; }
-.side-tab span { margin-left: 3px; font-size: 12px; font-weight: 600; opacity: 0.75; }
-.side-tab.on { background: #fff; color: var(--blue); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.side-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: -2px; padding: 4px; border-radius: 12px; background: #fff; border: 1px solid var(--line-strong); }
+.side-tab { height: 38px; border: 0; border-radius: 9px; background: transparent; color: #374151; font-size: 15px; font-weight: 700; }
+.side-tab span { margin-left: 3px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.side-tab.on { background: var(--blue); color: #fff; box-shadow: 0 1px 3px rgba(37, 99, 235, 0.35); }
+.side-tab.on span { color: rgba(255, 255, 255, 0.85); }
