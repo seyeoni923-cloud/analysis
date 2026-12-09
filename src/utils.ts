@@ -318,9 +318,10 @@ export function priceTiers(r: StonePriceRecord): { key: string; label: string; p
   const prices = [r.price, ...(r.extraPrices ?? [])];
   if (prices.length < 2) return [{ key: '#0', label: '', price: r.price }];
   const found: { label: string; price: number }[] = [];
-  for (const m of String(r.memo ?? '').matchAll(/([^·,;/\n$₩]+?)\s*[$₩]\s*(\d[\d,]*(?:\.\d+)?)/g)) {
+  // 「1100 이하 $56.5」 「1100 이하 ₩45,000」 「1100 이하 45,000원」
+  for (const m of String(r.memo ?? '').matchAll(/([^·,;/\n$₩]+?)\s*(?:[$₩]\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*원)/g)) {
     const label = m[1].replace(/^\s*(?:길이|장척|기장|L)\s*/i, '').trim();
-    if (label) found.push({ label, price: Number(m[2].replace(/,/g, '')) });
+    if (label) found.push({ label, price: Number((m[2] ?? m[3]).replace(/,/g, '')) });
   }
   const used = new Set<number>();
   const labels = prices.map((p) => {
