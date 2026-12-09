@@ -334,3 +334,4 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 사진 누르면 바로 크게 보기(🔍 버튼 없앰), 고르기는 왼쪽 위 ○(48px 영역 .ph-pick).
 - 입력칸 ×(2026-12-10): 아이폰에서 키보드가 올라오면 elementFromPoint가 빗나가 ×가 숨던 문제 → 두 기준(클라이언트·visualViewport 보정)으로 확인, 하단 바(.sheet-foot 등)에 확실히 가릴 때만 숨김. 포커스 후 350/700ms에 위치 다시 맞춤.
 - 「복사해서 추가」는 단가 칸을 비우고 placeholder 「복사한 단가 $8.75」(구간 단가도 「복사 $x」).
+- 종류(2026-12-10, 사용자 선택 「카드 안 탭」): StonePriceRecord.grade(A·B·J 등, 대문자 저장, 선택 입력). cardKey에는 없음 → 한 카드 안 가장 바깥 탭(wtab.grade), seriesKey·lowestIds·isDuplicate에는 포함(종류끼리만 비교). 종류가 하나뿐인 카드는 스펙에 「종류 A」. 폼 「종류」 칩 = 같은 석종이름에서 쓴 종류. 검색은 카드 안 기록 중 하나라도 맞으면 표시하고 맞은 종류 탭을 먼저(prefG). 사진첩: 종류 칩을 누르면 사진 이름으로 들어감. CSV 「종류」 칸. 스키마 인덱스 변화 없음. 대화 붙여넣기는 종류를 아직 못 읽음.

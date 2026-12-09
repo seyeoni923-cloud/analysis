@@ -1,7 +1,7 @@
 import type { StonePriceRecord } from '../types';
 import { qtyUnitLabel, vendorColor } from '../options';
 import { useState } from 'react';
-import { W6, routeKey, routeName, formatPrice, formatRecordAmount, priceTiers, splitFinish, unitCaption, widthGroups, widthText } from '../utils';
+import { W6, gradeOf, routeKey, routeName, formatPrice, formatRecordAmount, priceTiers, splitFinish, unitCaption, widthGroups, widthText } from '../utils';
 
 interface Props {
   /** 카드 대표 기록 (600W 최신, 없으면 최신) */
@@ -22,6 +22,8 @@ interface Props {
   onBuy: (rec: StonePriceRecord) => void;
   /** 규격 필터로 고른 규격: 그 탭을 먼저 보여 줌 */
   prefW?: string;
+  /** 검색에 맞은 종류 탭을 먼저 */
+  prefG?: string;
 }
 
 /** 단가 변화: 오르면 ▲(빨강), 내리면 ▼(초록) */
@@ -64,9 +66,15 @@ function Spark({ list }: { list: Pt[] }) {
   );
 }
 
-export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy, prefW }: Props) {
+export default function RecordCard({ r: rep0, card: cardAll, flowOf, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy, prefW, prefG }: Props) {
   // 규격(W) 탭: 고른 규격으로 카드 전체(단가·이전 대비·그래프·계산·업데이트)가 바뀜
   // 항로 탭: 고른 규격 안에서 작업지·경로별. 항로가 다르면 단가·그래프·변동도 따로
+  // 종류 탭(탄블랙 A·B·J 등): 가장 바깥. 고른 종류의 기록만으로 아래 탭·단가가 바뀜
+  const grades = [...new Set(cardAll.map(gradeOf))].sort((a, b) => Number(a === '') - Number(b === '') || a.localeCompare(b));
+  const [selG, setSelG] = useState(prefG ?? gradeOf(rep0));
+  const card = cardAll.filter((x) => gradeOf(x) === selG).length ? cardAll.filter((x) => gradeOf(x) === selG) : cardAll;
+  const newestOf = (list: StonePriceRecord[]) => [...list].sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))[0];
+  const rep = card.includes(rep0) ? rep0 : newestOf(card);
   const [selR, setSelR] = useState(routeKey(rep));
   const inRoute = card.filter((x) => routeKey(x) === selR);
   const groupsAll = widthGroups(card);
@@ -90,7 +98,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
   const tabName = (x: StonePriceRecord) => (sameWork ? x.route.trim() || sameWork : routeName(x));
   // 마감은 하나씩 작은 태그로, 두께·W는 글자로
   const finishes = splitFinish(r.finish);
-  const specRest = [r.thickness, widthText(groups.length > 1 ? W6(r) : r.width), r.repair, r.product === '반제' ? '반제' : ''].filter(Boolean).join(' · ');
+  const specRest = [grades.length === 1 && gradeOf(r) ? '종류 ' + gradeOf(r) : '', r.thickness, widthText(groups.length > 1 ? W6(r) : r.width), r.repair, r.product === '반제' ? '반제' : ''].filter(Boolean).join(' · ');
   // 길이 구간 탭: 이 흐름(같은 규격)의 기록들에 나온 구간 전체. 최근 견적에 없는 구간은 마지막 받은 단가
   const upto = history.slice(Math.max(0, history.findIndex((h) => h.id === r.id))); // r과 그 이전 기록
   const tierMap = new Map<string, { key: string; label: string; pts: Pt[] }>();
@@ -124,6 +132,32 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
           </svg>
         </button>
       </div>
+      {grades.length > 1 && (
+        <div className="wtabs" role="tablist" aria-label="종류별 단가">
+          {grades.map((k) => {
+            const list = cardAll.filter((x) => gradeOf(x) === k);
+            const now = newestOf(list);
+            return (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={k === selG}
+                className={'wtab grade' + (k === selG ? ' on' : '')}
+                onClick={() => {
+                  setSelG(k);
+                  setSelR(routeKey(now));
+                  setSelW(W6(now));
+                  setSelT('');
+                }}
+              >
+                <b>{k || '기본'}</b> {formatPrice(now.price, now.currency)}
+                {list.some((y) => lowest.has(y.id) && flowOf(y)[0]?.id === y.id) && <i className="tab-star">★</i>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {groups.length > 1 && (
         <div className="wtabs" role="tablist" aria-label="규격(W)별 단가">
           {groups.map((x) => (

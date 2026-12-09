@@ -11,6 +11,8 @@ interface Props {
   title: string;
   onClose: () => void;
   toast: (msg: string) => void;
+  /** 이 돌의 종류(A·B·J 등): 사진 이름으로 바로 고르기 */
+  grades?: string[];
 }
 
 /** Blob → 화면용 주소. 시트를 닫으면 정리 */
@@ -20,7 +22,7 @@ function useUrls(list: StonePhoto[] | undefined, pick: (p: StonePhoto) => Blob) 
   return urls;
 }
 
-export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
+export default function PhotoSheet({ stoneKey, title, onClose, toast, grades = [] }: Props) {
   const photos = useLiveQuery(() => db.photos.where('stoneKey').equals(stoneKey).toArray(), [stoneKey]);
   const list = useMemo(() => [...(photos ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [photos]);
   const thumbs = useUrls(list, thumbOf);
@@ -100,6 +102,16 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
             </button>
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />
           </div>
+          {grades.length > 0 && (
+            <div className="chips ph-grades">
+              <span className="ph-grades-label">종류</span>
+              {grades.map((g) => (
+                <button key={g} type="button" className={'chip sm' + (newLabel === g ? ' on solid' : '')} onClick={() => setNewLabel(newLabel === g ? '' : g)}>
+                  {g}
+                </button>
+              ))}
+            </div>
+          )}
           {labels.length > 0 && (
             <div className="chips ph-labels">
               <button type="button" className={'chip sm' + (!labelFilter ? ' on solid' : '')} onClick={() => setLabelFilter('')}>
@@ -160,7 +172,7 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
         <PhotoViewer
           key={view.id}
           p={view}
-          labels={labels}
+          labels={[...new Set([...grades, ...labels])]}
           editName={editName}
           toast={toast}
           onClose={() => (setViewId(null), setEditName(false))}

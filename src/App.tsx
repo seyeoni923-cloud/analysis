@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
 import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor, WIDTHS } from './options';
-import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, latestPerFlow, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort, W6 } from './utils';
+import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, latestPerFlow, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort, W6, groupKey, gradeOf } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
@@ -155,7 +155,7 @@ export default function App() {
         (r) =>
           matchesFilters(r, { ...filters, width: '', side: '' }) &&
           (!filters.width || (series.get(r.id) ?? [r]).some((x) => matchesFilters(x, { ...EMPTY_FILTERS, width: filters.width }))) &&
-          matchesSearch(r, deferredQuery),
+          (series.get(r.id) ?? [r]).some((x) => matchesSearch(x, deferredQuery)), // 카드 안 종류·규격 탭 중 하나라도 맞으면
       ),
     [latestAll, series, filters, deferredQuery],
   );
@@ -433,9 +433,10 @@ export default function App() {
                 </div>
                 {g.records.map((r) => (
                   <RecordCard
-                    key={r.id + '|' + filters.width}
+                    key={r.id + '|' + filters.width + '|' + deferredQuery}
                     r={r}
                     prefW={filters.width}
+                    prefG={deferredQuery.trim() ? gradeOf((series.get(r.id) ?? [r]).find((x) => matchesSearch(x, deferredQuery)) ?? r) : undefined}
                     card={series.get(r.id) ?? [r]}
                     flowOf={(rec) => flows.get(flowKey(rec)) ?? [rec]}
                     lowest={low}
@@ -485,7 +486,7 @@ export default function App() {
           }}
         />
       )}
-      {photoFor && <PhotoSheet stoneKey={photoFor.key} title={photoFor.title} onClose={() => setPhotoFor(null)} toast={toast} />}
+      {photoFor && <PhotoSheet stoneKey={photoFor.key} title={photoFor.title} grades={[...new Set(all.filter((r) => groupKey(r) === photoFor.key).map(gradeOf).filter(Boolean))].sort()} onClose={() => setPhotoFor(null)} toast={toast} />}
       {settingsOpen && <Settings records={all} onClose={() => setSettingsOpen(false)} toast={toast} />}
       {buying && <PricePickSheet key={buying.id} r={buying} onClose={() => setBuying(null)} />}
       <DialogHost />

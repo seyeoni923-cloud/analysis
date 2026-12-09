@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
 import { REPAIRS, CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, addCustomFinish, allFinishes, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
-import { NS, formatPrice, formatRecordAmount, formatRecordPrice, parsePrice, priceTiers, flowKey, memoTierLabels, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, routeOf, todayISO, uuid , sameKindWidths } from '../utils';
+import { NS, formatPrice, formatRecordAmount, formatRecordPrice, parsePrice, priceTiers, flowKey, memoTierLabels, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, routeOf, todayISO, uuid , sameKindWidths, gradeOf } from '../utils';
 import { confirmSameStone } from '../sameStone';
 import { db } from '../db';
 import ChipField from './ChipField';
@@ -29,6 +29,7 @@ interface Draft {
   width: string;
   repair: string;
   product: string;
+  grade: string;
   workLocation: string;
   route: string;
   currency: Currency;
@@ -75,13 +76,13 @@ function memoForUpdate(r: StonePriceRecord): string {
 function toDraft(r: StonePriceRecord | null, mode: Props['mode'], all: StonePriceRecord[] = []): Draft {
   if (!r)
     return {
-      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH, repair: '', product: '',
+      date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH, repair: '', product: '', grade: '',
       workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', tiers: [], quotationCompany: '', quantity: '', memo: '',
     };
   return {
     date: mode === 'copy' || mode === 'update' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
-    stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', product: r.product === '반제' ? '반제' : '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
+    stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', product: r.product === '반제' ? '반제' : '', grade: r.grade ?? '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
     price: mode === 'update' || mode === 'copy' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), tiers: toTiers(r, mode, all), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit === 'M' ? 'm' : r.quantityUnit}` : String(r.quantity),
     memo: mode === 'update' ? memoForUpdate(r) : r.memo,
@@ -128,6 +129,8 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     ];
   }, [allRecords]);
   // 보수 칩: 해남고흥석이거나, 이미 보수 값이 있거나, 같은 석종이름 기록에 보수가 있을 때만
+  // 종류 칩: 같은 석종이름으로 지금까지 넣은 종류(A·B·J 등)
+  const gradeOptions = [...new Set(allRecords.filter((r) => NS(r.stoneName) === NS(d.stoneName) && NS(d.stoneName) && gradeOf(r)).map(gradeOf))].sort();
   const showRepair = !!d.repair || NS(d.stoneName).includes('해남고흥') || (!!NS(d.stoneName) && allRecords.some((r) => NS(r.stoneName) === NS(d.stoneName) && (r.repair || (r.priceLabels ?? []).some((l) => l.includes('보수')))));
   const routeOptions = useMemo(() => {
     const extra = [...new Set(allRecords.map((r) => (r.route ?? '').trim()).filter(Boolean))].filter((v) => !ROUTES.includes(v));
@@ -211,6 +214,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       width: normalizeWidth(d.width),
       repair: d.repair,
       product: d.product === '반제' ? '반제' : '',
+      grade: d.grade.trim().toUpperCase(),
       workLocation: d.workLocation.trim(),
       // 작업지 하문 + 경로 빈칸 → 하문-인천
       route: routeOf({ workLocation: d.workLocation, route: d.route.trim().replace(/\s*[-~→>]\s*/g, '-') }),
@@ -305,6 +309,14 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
 
           <ChipField fieldId="f-vendor" label="거래처" options={[]} groups={vendorGroups} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
 
+          <ChipField
+            label="종류"
+            options={gradeOptions}
+            value={d.grade}
+            onChange={(v) => set('grade', v)}
+            custom
+            placeholder="같은 돌이 여러 종류면 A, B, J 등 (없으면 비워 두기)"
+          />
           <ChipField label="제품" options={['완제', '반제']} value={d.product === '반제' ? '반제' : '완제'} onChange={(v) => set('product', v === '반제' ? '반제' : '')} required />
           <ChipField label="마감" options={allFinishes()} value={d.finish} onChange={(v) => set('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />

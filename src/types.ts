@@ -16,6 +16,8 @@ export interface StonePriceRecord {
   repair: string;
   /** 제품 (2026-12-09): '' = 완제, '반제' = 반제. 반제는 완제와 따로 비교 */
   product?: string;
+  /** 종류 (2026-12-10): 같은 돌의 A·B·J 등. 한 카드 안 탭으로 나뉨 */
+  grade?: string;
   workLocation: string; // 작업지
   route: string; // 운송 경로 "하문-인천" (v2 추가, 없으면 '')
   currency: Currency;

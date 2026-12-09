@@ -432,3 +432,5 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .ph-name-row .btn-primary { white-space: nowrap; }
 .ph-label { display: block; width: 100%; margin-top: 3px; padding: 2px 0; border: 0; background: none; font-size: 12px; color: #374151; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph-label span { color: var(--blue); }
+.ph-grades { margin-top: 6px; align-items: center; }
+.ph-grades-label { font-size: 12px; color: var(--muted, #6b7280); margin-right: 2px; }

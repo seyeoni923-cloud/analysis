@@ -200,7 +200,7 @@ export function repairToTiers(list: StonePriceRecord[]): StonePriceRecord[] {
 export function matchesSearch(r: StonePriceRecord, q: string): boolean {
   const query = q.trim().toLowerCase();
   if (!query) return true;
-  const hay = [r.stoneNumber, r.stoneName, NS(r.stoneName), r.vendor, r.workLocation, r.route, r.finish, r.thickness, r.stoneType, r.width, r.repair, productOf(r), r.quotationCompany, r.memo]
+  const hay = [r.stoneNumber, r.stoneName, NS(r.stoneName), gradeOf(r) && NS(r.stoneName) + gradeOf(r), r.vendor, r.workLocation, r.route, r.finish, r.thickness, r.stoneType, r.width, r.repair, productOf(r), r.quotationCompany, r.memo]
     .join(' ')
     .toLowerCase();
   // 공백으로 나눈 단어 모두 포함(AND)
@@ -326,10 +326,11 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
  * 규격(W)는 카드 조건에서 빼고 카드 안 하위 줄로 보여 줌.
  */
 /** 제품: '반제' 또는 ''(완제) */
+export const gradeOf = (r: Pick<StonePriceRecord, 'grade'>) => String(r.grade ?? '').trim().toUpperCase();
 export const productOf = (r: Pick<StonePriceRecord, 'product'>) => (String(r.product ?? '').trim() === '반제' ? '반제' : '');
 
 export function seriesKey(r: StonePriceRecord): string {
-  return [r.vendor.trim(), r.stoneNumber.trim(), NS(r.stoneName), r.thickness.trim(), finKey(r.finish), String(r.repair ?? '').trim(), productOf(r), r.workLocation.trim(), routeOf(r), r.currency, r.priceUnit].join('|');
+  return [r.vendor.trim(), r.stoneNumber.trim(), NS(r.stoneName), r.thickness.trim(), finKey(r.finish), String(r.repair ?? '').trim(), productOf(r), r.workLocation.trim(), routeOf(r), r.currency, r.priceUnit, gradeOf(r)].join('|');
 }
 /** 항로 키 = 작업지 | 운송 경로 */
 export function routeKey(r: StonePriceRecord): string {
@@ -453,7 +454,7 @@ export function lowestIds(group: StonePriceRecord[]): Set<string> {
   // 항로·마감을 안 적은 기록은 「모름」으로 보고 어느 쪽과도 비교
   const sets = new Map<string, StonePriceRecord[]>();
   for (const r of group) {
-    const k = `${r.currency}|${r.priceUnit}|${r.thickness.trim()}|${W6(r)}|${productOf(r)}`;
+    const k = `${r.currency}|${r.priceUnit}|${r.thickness.trim()}|${W6(r)}|${productOf(r)}|${gradeOf(r)}`;
     const arr = sets.get(k);
     if (arr) arr.push(r);
     else sets.set(k, [r]);
@@ -482,6 +483,7 @@ export function isDuplicate(a: Partial<StonePriceRecord>, b: StonePriceRecord): 
     NS(a.stoneName) === NS(b.stoneName) &&
     n(a.repair) === n(b.repair) &&
     productOf(a) === productOf(b) &&
+    gradeOf(a) === gradeOf(b) &&
     n(a.thickness) === n(b.thickness) &&
     finKey(a.finish) === finKey(b.finish) &&
     n(a.width) === n(b.width)
@@ -496,7 +498,7 @@ export function toBackupJSON(records: StonePriceRecord[]): string {
   return JSON.stringify({ app: BACKUP_APP_ID, version: 1, exportedAt: new Date().toISOString(), count: records.length, records, colors: customColors().map(({ value, hex }) => ({ value, hex })), finishes: customFinishes() }, null, 2);
 }
 
-const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'repair', 'product', 'workLocation', 'route', 'quotationCompany', 'quantityUnit', 'memo'] as const;
+const STR_FIELDS = ['date', 'vendor', 'stoneNumber', 'stoneName', 'finish', 'thickness', 'stoneType', 'color', 'width', 'repair', 'product', 'grade', 'workLocation', 'route', 'quotationCompany', 'quantityUnit', 'memo'] as const;
 
 /** 백업 JSON 검증 + 정규화. 문제 있으면 throw(Error 메시지는 한국어) */
 /** 백업 JSON 안의 사용자 컬러 목록 (없으면 []) */
@@ -564,11 +566,11 @@ function csvCell(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '보수', '제품', '작업지', '운송경로', '통화', '단가', '추가단가', '단가구간', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
+const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '보수', '제품', '종류', '작업지', '운송경로', '통화', '단가', '추가단가', '단가구간', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
 
 export function toCSV(records: StonePriceRecord[]): string {
   const rows = records.map((r) =>
-    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.repair ?? '', productOf(r) || '완제', r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), (r.priceLabels ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
+    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.repair ?? '', productOf(r) || '완제', gradeOf(r), r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), (r.priceLabels ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
       .map(csvCell)
       .join(',')
   );
@@ -638,6 +640,7 @@ const CSV_ALIASES: Record<string, string[]> = {
   width: ['규격(W)', '규격(폭)', '규격', 'W', '폭'],
   repair: ['보수'],
   product: ['제품', '완제/반제'],
+  grade: ['종류', '등급'],
   workLocation: ['작업지', '작업'],
   route: ['운송경로', '경로', '운송'],
   currency: ['통화'],
@@ -723,6 +726,7 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
       width: normalizeWidth(get('width')),
       repair: get('repair') ? repairTag(get('repair')) : '',
       product: /반제/.test(get('product')) ? '반제' : '',
+      grade: get('grade').trim().toUpperCase(),
       workLocation: get('workLocation'),
       route: routeOf({ workLocation: get('workLocation'), route: get('route') }),
       currency,
