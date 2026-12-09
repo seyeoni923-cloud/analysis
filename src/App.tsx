@@ -154,12 +154,11 @@ export default function App() {
     const imp = filteredAllSides.filter((r) => isImportVendor(r.vendor)).length;
     return { '': filteredAllSides.length, 수입: imp, 국내: filteredAllSides.length - imp } as Record<string, number>;
   }, [filteredAllSides]);
-  const filtered = useMemo(
-    () => (filters.side ? filteredAllSides.filter((r) => (isImportVendor(r.vendor) ? '수입' : '국내') === filters.side) : filteredAllSides),
-    [filteredAllSides, filters.side],
-  );
-  // 수입 | 전체 | 국내 — 목록을 오른쪽으로 밀면 수입 쪽, 왼쪽으로 밀면 국내 쪽으로 한 칸
-  const SIDES = ['수입', '', '국내'];
+  // 수입 | 국내 두 탭 (전체 없음, 기본 수입). 목록을 오른쪽으로 밀면 수입, 왼쪽으로 밀면 국내
+  const side = filters.side === '국내' ? '국내' : '수입';
+  const otherSide = side === '수입' ? '국내' : '수입';
+  const filtered = useMemo(() => filteredAllSides.filter((r) => (isImportVendor(r.vendor) ? '수입' : '국내') === side), [filteredAllSides, side]);
+  const SIDES = ['수입', '국내'];
   const setSide = (v: string) => {
     setFilters((p) => ({ ...p, side: v }));
     setOpenId(null);
@@ -179,7 +178,7 @@ export default function App() {
     const t = e.changedTouches[0];
     const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
-    const i = SIDES.indexOf(filters.side);
+    const i = SIDES.indexOf(side);
     const next = dx > 0 ? Math.max(0, i - 1) : Math.min(SIDES.length - 1, i + 1);
     if (next !== i) {
       setSide(SIDES[next]);
@@ -196,9 +195,10 @@ export default function App() {
   const showBackupNag = !backupDismissed && needsBackup(all, lastBackup);
 
   const panelCount = [filters.workLocation, filters.vendor, filters.stoneType, filters.width, filters.product].filter(Boolean).length;
-  const activeCount = Object.values(filters).filter(Boolean).length + (query.trim() ? 1 : 0);
+  // 수입/국내 탭은 필터 개수에 넣지 않고, 초기화해도 그대로
+  const activeCount = Object.values({ ...filters, side: '' }).filter(Boolean).length + (query.trim() ? 1 : 0);
   const resetAll = () => {
-    setFilters(EMPTY_FILTERS);
+    setFilters({ ...EMPTY_FILTERS, side: filters.side });
     setQuery('');
   };
 
@@ -318,8 +318,8 @@ export default function App() {
         {all.length > 0 && (
           <div className="side-tabs" role="tablist" aria-label="수입 / 국내 거래처">
             {SIDES.map((v) => (
-              <button key={v || 'all'} type="button" role="tab" aria-selected={filters.side === v} className={'side-tab' + (filters.side === v ? ' on' : '')} onClick={() => setSide(v)}>
-                {v || '전체'} <span>{sideCount[v]}</span>
+              <button key={v} type="button" role="tab" aria-selected={side === v} className={'side-tab' + (side === v ? ' on' : '')} onClick={() => setSide(v)}>
+                {v} <span>{sideCount[v]}</span>
               </button>
             ))}
           </div>
@@ -330,8 +330,8 @@ export default function App() {
             <FilterRow label="제품" options={['완제', '반제']} value={filters.product} onPick={(v) => setF('product', v)} onAll={() => setFilters((p) => ({ ...p, product: '' }))} />
             <FilterRow label="규격" options={widthOpts} value={filters.width} onPick={(v) => setF('width', v)} onAll={() => setFilters((p) => ({ ...p, width: '' }))} />
             <FilterRow label="작업지" options={workOpts} value={filters.workLocation} onPick={(v) => setF('workLocation', v)} onAll={() => setFilters((p) => ({ ...p, workLocation: '' }))} />
-            <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
-            <FilterRow label="국내" options={vendorRows.dom} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} />
+            <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => { setF('vendor', v); setFilters((p) => ({ ...p, side: '수입' })); }} dot={vendorColor} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
+            <FilterRow label="국내" options={vendorRows.dom} value={filters.vendor} onPick={(v) => { setF('vendor', v); setFilters((p) => ({ ...p, side: '국내' })); }} dot={vendorColor} />
             <FilterRow label="구분" options={typeOpts} value={filters.stoneType} onPick={(v) => setF('stoneType', v)} onAll={() => setFilters((p) => ({ ...p, stoneType: '' }))} />
           </div>
         )}
@@ -339,7 +339,7 @@ export default function App() {
         {activeCount > 0 && all.length > 0 && (
           <div className="result-bar">
             <span>
-              결과 <b>{filtered.length}</b>건 / 전체 {latestAll.length}건
+              {side} 결과 <b>{filtered.length}</b>건 / {side} 전체 {latestAll.filter((r) => (isImportVendor(r.vendor) ? '수입' : '국내') === side).length}건
             </span>
             <button type="button" className="link" onClick={resetAll}>
               필터 초기화
@@ -388,10 +388,15 @@ export default function App() {
         ) : groups.length === 0 ? (
           <div className="empty">
             <div className="empty-icon" aria-hidden="true">🔍</div>
-            <div className="empty-title">조건에 맞는 단가가 없습니다</div>
-            <div className="empty-text">검색어나 필터를 바꿔 보세요.</div>
+            <div className="empty-title">{side} 거래처에는 조건에 맞는 단가가 없습니다</div>
+            <div className="empty-text">{sideCount[otherSide] > 0 ? `${otherSide} 거래처에 ${sideCount[otherSide]}건 있어요.` : '검색어나 필터를 바꿔 보세요.'}</div>
             <div className="empty-actions">
-              <button type="button" className="btn-primary" onClick={resetAll}>
+              {sideCount[otherSide] > 0 && (
+                <button type="button" className="btn-primary" onClick={() => setSide(otherSide)}>
+                  {otherSide} 단가 보기
+                </button>
+              )}
+              <button type="button" className={sideCount[otherSide] > 0 ? 'btn-outline' : 'btn-primary'} onClick={resetAll}>
                 필터 초기화
               </button>
             </div>
