@@ -434,3 +434,8 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .ph-label span { color: var(--blue); }
 .ph-grades { margin-top: 6px; align-items: center; }
 .ph-grades-label { font-size: 12px; color: var(--muted, #6b7280); margin-right: 2px; }
+.stone-suggest { display: flex; flex-direction: column; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
+.stone-suggest button { text-align: left; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: #fff; font-size: 15px; color: var(--text, #111827); }
+.stone-suggest button:first-child { border-top: 0; }
+.stone-suggest button:active { background: var(--blue-soft, #eef4ff); }
+.stone-suggest b { color: var(--blue); margin-right: 4px; }

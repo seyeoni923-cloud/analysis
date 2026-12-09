@@ -110,15 +110,55 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
 
   // 석번·석종이름을 입력하면, 컬러를 직접 고르지 않은 경우 같은 석재 기록의 컬러를 자동으로 채움
   const colorTouched = useRef(!!d.color);
-  const setStone = (k: 'stoneNumber' | 'stoneName', v: string) => {
-    set(k, v);
+  const setStones = (patch: { stoneNumber?: string; stoneName?: string }) => {
+    setD((p) => ({ ...p, ...patch }));
+    setErrors((e) => (e.stone ? { ...e, stone: undefined } : e));
     if (colorTouched.current) return;
-    const next = { ...d, [k]: v };
+    const next = { ...d, ...patch };
     const known = sameStone(next.stoneNumber, next.stoneName)
       .filter((r) => r.color)
       .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    setD((p) => ({ ...p, [k]: v, color: known?.color ?? '' }));
+    setD((p) => ({ ...p, ...patch, color: known?.color ?? '' }));
   };
+
+  // 석재 자동 입력 (2026-12-10): 지금까지 넣은 석번·석종이름 목록
+  const stoneDict = useMemo(() => {
+    const m = new Map<string, { no: string; name: string; n: number }>();
+    for (const r of allRecords) {
+      const no = r.stoneNumber.trim();
+      const name = r.stoneName.trim();
+      if (!no && !name) continue;
+      const k = no + '|' + NS(name);
+      const x = m.get(k);
+      if (x) x.n++;
+      else m.set(k, { no, name, n: 1 });
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n);
+  }, [allRecords]);
+  const [stoneFocus, setStoneFocus] = useState<'no' | 'name' | null>(null);
+  const nameAuto = useRef(false); // 석번으로 석종이름을 자동으로 채웠는지
+  const onNumber = (v: string) => {
+    const no = v.trim();
+    const hit = no ? stoneDict.find((x) => x.no === no && x.name) : undefined;
+    if (hit && (!d.stoneName.trim() || nameAuto.current)) {
+      nameAuto.current = true;
+      setStones({ stoneNumber: v, stoneName: hit.name });
+    } else if (!hit && nameAuto.current) {
+      nameAuto.current = false;
+      setStones({ stoneNumber: v, stoneName: '' });
+    } else setStones({ stoneNumber: v });
+  };
+  const stoneSuggest = (() => {
+    if (!stoneFocus) return [];
+    if (stoneFocus === 'no') {
+      const q = d.stoneNumber.trim();
+      if (!q) return [];
+      return stoneDict.filter((x) => x.no.startsWith(q) && !(x.no === q && NS(x.name) === NS(d.stoneName))).slice(0, 6);
+    }
+    const q = NS(d.stoneName);
+    if (!q) return [];
+    return stoneDict.filter((x) => NS(x.name).includes(q) && !(NS(x.name) === q && x.no === d.stoneNumber.trim())).slice(0, 6);
+  })();
 
   // 기존 데이터에 쓰인 사용자 값도 칩으로 노출
   const vendorGroups = useMemo(() => {
@@ -276,13 +316,38 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             <div className="two">
               <div>
                 <label className="field-label" htmlFor="in-no">석번</label>
-                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onChange={(e) => setStone('stoneNumber', e.target.value)} />
+                <input id="in-no" className="input" value={d.stoneNumber} placeholder="예: 602, 636" inputMode="text" onFocus={() => setStoneFocus('no')} onBlur={() => window.setTimeout(() => setStoneFocus((f) => (f === 'no' ? null : f)), 150)} onChange={(e) => onNumber(e.target.value)} />
               </div>
               <div>
                 <label className="field-label" htmlFor="in-name">석종이름</label>
-                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onChange={(e) => setStone('stoneName', e.target.value)} />
+                <input id="in-name" className="input" value={d.stoneName} placeholder="예: 포천석, 스틸그레이" onFocus={() => setStoneFocus('name')} onBlur={() => window.setTimeout(() => setStoneFocus((f) => (f === 'name' ? null : f)), 150)} onChange={(e) => {
+                    nameAuto.current = false;
+                    setStones({ stoneName: e.target.value });
+                  }} />
               </div>
             </div>
+            {stoneSuggest.length > 0 && (
+              <div className="stone-suggest" role="listbox" aria-label="석재 자동 입력">
+                {stoneSuggest.map((x) => (
+                  <button
+                    key={x.no + '|' + x.name}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      nameAuto.current = false;
+                      setStones({ stoneNumber: x.no, stoneName: x.name });
+                      setStoneFocus(null);
+                      (document.activeElement as HTMLElement | null)?.blur();
+                    }}
+                  >
+                    {x.no && <b>{x.no}</b>} {x.name}
+                  </button>
+                ))}
+              </div>
+            )}
             {errors.stone && <div className="field-error">{errors.stone}</div>}
           </div>
 
@@ -307,7 +372,22 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
             {errors.date && <div className="field-error">{errors.date}</div>}
           </div>
 
-          <ChipField fieldId="f-vendor" label="거래처" options={[]} groups={vendorGroups} value={d.vendor} onChange={(v) => set('vendor', v)} custom error={errors.vendor} />
+          <ChipField
+            fieldId="f-vendor"
+            label="거래처"
+            options={[]}
+            groups={vendorGroups}
+            value={d.vendor}
+            onChange={(v) => {
+              set('vendor', v);
+              // 국내 거래처 → 원 · 작업지 국내 / 수입 거래처 → 달러 (국내였던 작업지는 비움)
+              if (!v.trim()) return;
+              if (vendorGroups[1].options.includes(v.trim())) setD((p) => ({ ...p, vendor: v, currency: 'KRW', workLocation: '국내', route: '' }));
+              else if (isImportVendor(v)) setD((p) => ({ ...p, vendor: v, currency: 'USD', workLocation: p.workLocation === '국내' ? '' : p.workLocation }));
+            }}
+            custom
+            error={errors.vendor}
+          />
 
           <ChipField
             label="종류"
