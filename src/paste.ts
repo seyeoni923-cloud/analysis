@@ -3,7 +3,7 @@
 //       → 단가가 나온 구간마다 기록 1건 → 같은 거래처·석재의 기존 기록이 하나뿐이면 빠진 칸을 그 기록에서 채움
 import type { Currency, PriceUnit, StonePriceRecord } from './types';
 import { ROUTES, THICKNESSES, VENDORS, WORK_LOCATIONS, allFinishes, isImportVendor } from './options';
-import { NS, finKey, repairTag, routeOf, seriesKey, todayISO } from './utils';
+import { NS, W6, finKey, normalizeWidth, repairTag, routeOf, seriesKey, todayISO } from './utils';
 
 export interface PasteRow {
   key: string;
@@ -428,7 +428,7 @@ export function fillFromExisting(row: PasteRow, vendor: string, records: StonePr
   if (!vendor || (!r.stoneNumber && !r.stoneName)) return r;
   const latest = new Map<string, StonePriceRecord>();
   for (const rec of records) {
-    const k = seriesKey(rec);
+    const k = seriesKey(rec) + '|' + W6(rec); // 규격별 최신 (다른 규격 단가와 비교하지 않음)
     const cur = latest.get(k);
     if (!cur || rec.date > cur.date || (rec.date === cur.date && rec.updatedAt > cur.updatedAt)) latest.set(k, rec);
   }
@@ -439,8 +439,15 @@ export function fillFromExisting(row: PasteRow, vendor: string, records: StonePr
       (r.stoneName ? NS(c.stoneName) === NS(r.stoneName) : true) &&
       c.currency === r.currency &&
       c.priceUnit === r.priceUnit &&
-      FILL_FIELDS.every((f) => !r[f] || !c[f] || (f === 'finish' ? finKey(c.finish) === finKey(r.finish) : String(c[f]).trim() === r[f])),
+      FILL_FIELDS.every((f) =>
+        f === 'width' ? !r.width || W6(c) === normalizeWidth(r.width) : !r[f] || !c[f] || (f === 'finish' ? finKey(c.finish) === finKey(r.finish) : String(c[f]).trim() === r[f]),
+      ),
   );
+  // 규격을 안 썼으면 기본 규격(600W) 기록을 우선
+  if (cands.length > 1 && !r.width) {
+    const base = cands.filter((c) => W6(c) === '600W');
+    if (base.length === 1) cands.splice(0, cands.length, ...base);
+  }
   if (cands.length !== 1) return r;
   const c = cands[0];
   for (const f of FILL_FIELDS) {

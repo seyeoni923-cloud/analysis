@@ -2,8 +2,8 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
-import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
-import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
+import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor, WIDTHS } from './options';
+import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort, W6 } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
@@ -121,6 +121,7 @@ export default function App() {
   const thicknessOpts = useMemo(() => uniq(FILTER_THICKNESSES, all.map((r) => r.thickness).filter((t) => !t.includes('-'))), [all]);
   const finishOpts = useMemo(() => uniq(allFinishes(), all.flatMap((r) => splitFinish(r.finish))), [all]);
   const workOpts = useMemo(() => [...uniq(WORK_LOCATIONS, all.map((r) => r.workLocation.trim())), UNASSIGNED], [all]);
+  const widthOpts = useMemo(() => uniq(WIDTHS, all.flatMap((r) => W6(r).split('/'))), [all]);
   const typeOpts = useMemo(() => uniq(STONE_TYPES, all.map((r) => r.stoneType.trim())), [all]);
   // 거래처: 수입 / 국내 두 줄. 기본 목록 + 데이터에만 있는 거래처(국내 줄 끝)
   const vendorRows = useMemo(() => {
@@ -137,7 +138,17 @@ export default function App() {
   // 그래프용 흐름: 카드 조건 + 규격(W). 그래프는 카드 대표 규격만
   const flows = useMemo(() => buildFlows(all), [all]);
 
-  const filtered = useMemo(() => latestAll.filter((r) => matchesFilters(r, filters) && matchesSearch(r, deferredQuery)), [latestAll, filters, deferredQuery]);
+  // 규격 필터는 카드 안 규격 탭 중 하나라도 맞으면 (대표가 600W여도 500각 탭이 있으면 보여 줌)
+  const filtered = useMemo(
+    () =>
+      latestAll.filter(
+        (r) =>
+          matchesFilters(r, { ...filters, width: '' }) &&
+          (!filters.width || (series.get(r.id) ?? [r]).some((x) => matchesFilters(x, { ...EMPTY_FILTERS, width: filters.width }))) &&
+          matchesSearch(r, deferredQuery),
+      ),
+    [latestAll, series, filters, deferredQuery],
+  );
   const groups = useMemo(() => groupRecords(filtered, sort.item === 'price' ? 'price' : 'count', sort.item), [filtered, sort]);
   const scrolled = useRef(false);
   useEffect(() => {
@@ -147,7 +158,7 @@ export default function App() {
   }, [records, view0]);
   const showBackupNag = !backupDismissed && needsBackup(all, lastBackup);
 
-  const panelCount = [filters.workLocation, filters.vendor, filters.stoneType].filter(Boolean).length;
+  const panelCount = [filters.workLocation, filters.vendor, filters.stoneType, filters.width].filter(Boolean).length;
   const activeCount = Object.values(filters).filter(Boolean).length + (query.trim() ? 1 : 0);
   const resetAll = () => {
     setFilters(EMPTY_FILTERS);
@@ -269,6 +280,7 @@ export default function App() {
 
         {panelOpen && (
           <div className="panel">
+            <FilterRow label="규격" options={widthOpts} value={filters.width} onPick={(v) => setF('width', v)} onAll={() => setFilters((p) => ({ ...p, width: '' }))} />
             <FilterRow label="작업지" options={workOpts} value={filters.workLocation} onPick={(v) => setF('workLocation', v)} onAll={() => setFilters((p) => ({ ...p, workLocation: '' }))} />
             <FilterRow label="수입" options={vendorRows.imp} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} onAll={() => setFilters((p) => ({ ...p, vendor: '' }))} />
             <FilterRow label="국내" options={vendorRows.dom} value={filters.vendor} onPick={(v) => setF('vendor', v)} dot={vendorColor} />
@@ -355,8 +367,9 @@ export default function App() {
                 </div>
                 {g.records.map((r) => (
                   <RecordCard
-                    key={r.id}
+                    key={r.id + '|' + filters.width}
                     r={r}
+                    prefW={filters.width}
                     card={series.get(r.id) ?? [r]}
                     flowOf={(rec) => flows.get(flowKey(rec)) ?? [rec]}
                     lowest={low.has(r.id)}

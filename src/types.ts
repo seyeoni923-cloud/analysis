@@ -37,6 +37,8 @@ export interface Filters {
   workLocation: string;
   vendor: string;
   stoneType: string;
+  /** 규격(폭·각). 카드 안 규격 탭 중 하나라도 맞으면 보여 줌 */
+  width: string;
 }
 
 export const EMPTY_FILTERS: Filters = {
@@ -46,4 +48,5 @@ export const EMPTY_FILTERS: Filters = {
   workLocation: '',
   vendor: '',
   stoneType: '',
+  width: '',
 };

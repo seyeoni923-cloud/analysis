@@ -19,6 +19,8 @@ interface Props {
   onCopy: (rec: StonePriceRecord) => void;
   onDelete: (rec: StonePriceRecord) => void;
   onBuy: (rec: StonePriceRecord) => void;
+  /** 규격 필터로 고른 규격: 그 탭을 먼저 보여 줌 */
+  prefW?: string;
 }
 
 /** 단가 변화: 오르면 ▲(빨강), 내리면 ▼(초록) */
@@ -61,7 +63,7 @@ function Spark({ list }: { list: Pt[] }) {
   );
 }
 
-export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
+export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy, prefW }: Props) {
   // 규격(W) 탭: 고른 규격으로 카드 전체(단가·이전 대비·그래프·계산·업데이트)가 바뀜
   // 항로 탭: 고른 규격 안에서 작업지·경로별. 항로가 다르면 단가·그래프·변동도 따로
   const [selR, setSelR] = useState(routeKey(rep));
@@ -69,7 +71,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
   const groupsAll = widthGroups(card);
   // 규격 탭 단가는 고른 항로 기준 (그 항로에 없으면 그 규격의 최신)
   const groups = groupsAll.map((x) => ({ ...x, now: widthGroups(inRoute).find((y) => y.w === x.w)?.now ?? x.now }));
-  const [selW, setSelW] = useState(W6(rep));
+  const [selW, setSelW] = useState(() => (prefW && card.find((x) => W6(x).split('/').includes(prefW)) ? W6(card.find((x) => W6(x).split('/').includes(prefW))!) : W6(rep)));
   const g = groups.find((x) => x.w === selW) ?? groups.find((x) => x.w === W6(rep)) ?? groups[0];
   const routes = (() => {
     const m = new Map<string, StonePriceRecord>();
@@ -102,6 +104,9 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
   // 그래프·변동에 쓰는 점: 구간이 있으면 그 구간, 없으면 대표 단가
   const pts: Pt[] = tier ? tier.pts : upto.map((h) => ({ rec: h, price: h.price }));
   const nowPt = pts[0];
+  // 3개월(90일) 넘은 견적은 날짜 옆에 「N개월 전」
+  const age = nowPt ? Math.floor((Date.now() - new Date(nowPt.rec.date + 'T00:00:00').getTime()) / 86400000) : 0;
+  const stale = age >= 90;
   const prevPt = pts[1];
 
   return (
@@ -171,10 +176,12 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
           ))}</div>
         <div className="pcard-unit">{unitCaption(r.priceUnit)}</div>
       </div>
-      {(prevPt || (tier && nowPt.rec.id !== r.id)) && (
+      {nowPt && (
         <div className="pcard-trend" onClick={onToggle}>
           <span>
-            {nowPt.rec.date.slice(2).replace(/-/g, '.')} 견적{prevPt && <> · 이전 {formatPrice(prevPt.price, prevPt.rec.currency)}</>}
+            {nowPt.rec.date.slice(2).replace(/-/g, '.')} 견적
+            {stale && <em className="stale"> · {Math.floor(age / 30)}개월 전</em>}
+            {prevPt && <> · 이전 {formatPrice(prevPt.price, prevPt.rec.currency)}</>}
             {tier && nowPt.rec.id !== r.id && ' · 최근 견적엔 없음'}
           </span>
           {prevPt && <DeltaNum now={nowPt.price} prev={prevPt.price} currency={r.currency} />}

@@ -385,3 +385,5 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .tier-row .input { min-width: 0; }
 .tier-del { height: 34px; width: 34px; border: 0; border-radius: 8px; background: #f1f3f6; color: #6b7280; font-size: 18px; line-height: 1; }
 .tier-actions { display: flex; justify-content: space-between; gap: 8px; }
+
+.pcard-trend .stale { font-style: normal; color: #d97706; font-weight: 600; }

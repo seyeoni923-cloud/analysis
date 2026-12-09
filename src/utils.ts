@@ -218,6 +218,7 @@ export function matchesFilters(r: StonePriceRecord, f: Filters): boolean {
   }
   if (f.vendor && r.vendor !== f.vendor) return false;
   if (f.stoneType && r.stoneType !== f.stoneType) return false;
+  if (f.width && !W6(r).split('/').includes(f.width)) return false;
   return true;
 }
 
@@ -264,6 +265,12 @@ export function sortItems(recs: StonePriceRecord[], by: ItemSort): StonePriceRec
   );
 }
 
+/** 「30T」→30, 「40-50T」→40, 빈칸 → 맨 뒤 */
+function thickNum(t: string): number {
+  const n = parseFloat(String(t ?? '').replace(/[^\d.]/g, ' ').trim());
+  return Number.isFinite(n) ? n : 9999;
+}
+
 function mostUsedName(recs: StonePriceRecord[]): string {
   const cnt = new Map<string, number>();
   for (const r of recs) {
@@ -283,7 +290,8 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
   }
   const groups: StoneGroup[] = [];
   for (const [key, recs] of map) {
-    const sorted = sortItems(recs, itemSort);
+    // 묶음 안: 두께 순(20T → 30T → 50T)으로 모으고, 같은 두께 안에서는 고른 정렬
+    const sorted = sortItems(recs, itemSort).sort((a, b) => thickNum(a.thickness) - thickNum(b.thickness));
     const first = sorted[0];
     groups.push({
       key,
@@ -428,7 +436,8 @@ export function lowestIds(group: StonePriceRecord[]): Set<string> {
   const sets = new Map<string, StonePriceRecord[]>();
   for (const r of group) {
     // 항로끼리만 비교 (산지 가격과 도착 가격은 비교하지 않음)
-    const k = `${r.currency}|${r.priceUnit}|${routeKey(r)}`;
+    // 같은 두께·규격·항로·통화·단위끼리만 (20T와 30T, 산지와 도착 가격은 비교하지 않음)
+    const k = `${r.currency}|${r.priceUnit}|${routeKey(r)}|${r.thickness.trim()}|${W6(r)}`;
     const arr = sets.get(k);
     if (arr) arr.push(r);
     else sets.set(k, [r]);
