@@ -357,21 +357,21 @@ export default function App() {
                   <RecordCard
                     key={r.id}
                     r={r}
-                    history={flows.get(flowKey(r)) ?? [r]}
                     card={series.get(r.id) ?? [r]}
-                    onUpdateSub={(rec) => setForm({ mode: 'update', record: rec })}
+                    flowOf={(rec) => flows.get(flowKey(rec)) ?? [rec]}
                     lowest={low.has(r.id)}
-                    open={openId === r.id}
-                    onToggle={() => setOpenId((cur) => (cur === r.id ? null : r.id))}
-                    onUpdate={() => setForm({ mode: 'update', record: r })}
+                    // 규격 탭으로 다른 W 기록을 업데이트한 뒤에도 이 카드가 펼쳐진 채로
+                    open={!!openId && (series.get(r.id) ?? [r]).some((x) => x.id === openId)}
+                    onToggle={() => setOpenId((cur) => (cur && (series.get(r.id) ?? [r]).some((x) => x.id === cur) ? null : r.id))}
+                    onUpdate={(rec) => setForm({ mode: 'update', record: rec })}
                     onEdit={(rec) => setForm({ mode: 'edit', record: rec })}
-                    onCopy={() => setForm({ mode: 'copy', record: r })}
+                    onCopy={(rec) => setForm({ mode: 'copy', record: rec })}
                     onDelete={(rec) => del(rec)}
-                    onBuy={() => {
-                      if (!canBuy(r)) {
+                    onBuy={(rec) => {
+                      if (!canBuy(rec)) {
                         alertDialog('구매원가 계산기는 달러(USD) 헤베당·미터당·개당 단가만 계산합니다.\n원화·파렛트 단가는 넘길 수 없어요.', { title: '계산기로 넘길 수 없는 단가' });
-                      } else if (r.extraPrices?.length) setBuying(r);
-                      else window.location.href = buyUrl(r, r.price);
+                      } else if (rec.extraPrices?.length) setBuying(rec);
+                      else window.location.href = buyUrl(rec, rec.price);
                     }}
                   />
                 ))}

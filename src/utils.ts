@@ -293,12 +293,11 @@ export function buildSeries(records: StonePriceRecord[]): Map<string, StonePrice
   return out;
 }
 
-/** 카드 안 규격(W) 하위 줄: 대표와 다른 W별 최신·직전 기록, 규격 이름 순 */
-export function widthSubs(rep: StonePriceRecord, card: StonePriceRecord[]): { w: string; now: StonePriceRecord; prev?: StonePriceRecord }[] {
+/** 카드 안 규격(W) 탭: W별 최신·직전 기록, 규격 이름 순 (2026-12-09 하위 줄 → 탭으로 변경) */
+export function widthGroups(card: StonePriceRecord[]): { w: string; now: StonePriceRecord; prev?: StonePriceRecord }[] {
   const m = new Map<string, StonePriceRecord[]>();
   for (const r of card) {
     const w = W6(r);
-    if (w === W6(rep)) continue;
     if (!m.has(w)) m.set(w, []);
     m.get(w)!.push(r);
   }
