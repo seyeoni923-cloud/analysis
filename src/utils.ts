@@ -432,22 +432,38 @@ export function memoTierLabels(r: Pick<StonePriceRecord, 'memo'>, prices: number
  * 비교군 = 같은 석재 그룹 + 같은 통화 + 같은 가격단위 (환율·단위 환산 없음).
  * 비교군에 2건 이상 있을 때만 표시. 동률이면 모두 표시.
  */
+/** 카드들의 탭(규격·항로)마다 최신 기록 = 최저가 비교 대상 */
+export function latestPerFlow(list: StonePriceRecord[]): StonePriceRecord[] {
+  const m = new Map<string, StonePriceRecord>();
+  for (const r of list) {
+    const k = flowKey(r);
+    const cur = m.get(k);
+    if (!cur || r.date > cur.date || (r.date === cur.date && r.updatedAt > cur.updatedAt)) m.set(k, r);
+  }
+  return [...m.values()];
+}
+
 export function lowestIds(group: StonePriceRecord[]): Set<string> {
+  // 같은 두께·규격·통화·단위 + 항로·마감이 같을 때만 비교 (20T와 30T, 산지와 도착 가격은 비교하지 않음).
+  // 항로·마감을 안 적은 기록은 「모름」으로 보고 어느 쪽과도 비교
   const sets = new Map<string, StonePriceRecord[]>();
   for (const r of group) {
-    // 항로끼리만 비교 (산지 가격과 도착 가격은 비교하지 않음)
-    // 같은 두께·규격·항로·통화·단위끼리만 (20T와 30T, 산지와 도착 가격은 비교하지 않음)
-    const k = `${r.currency}|${r.priceUnit}|${routeKey(r)}|${r.thickness.trim()}|${W6(r)}`;
+    const k = `${r.currency}|${r.priceUnit}|${r.thickness.trim()}|${W6(r)}`;
     const arr = sets.get(k);
     if (arr) arr.push(r);
     else sets.set(k, [r]);
   }
+  const route = (r: StonePriceRecord) => (r.workLocation.trim() || routeOf(r) ? routeKey(r) : '');
+  const fin = (r: StonePriceRecord) => finKey(r.finish);
+  const fits = (a: StonePriceRecord, b: StonePriceRecord) =>
+    (!route(a) || !route(b) || route(a) === route(b)) && (!fin(a) || !fin(b) || fin(a) === fin(b));
   const ids = new Set<string>();
   for (const arr of sets.values()) {
-    if (arr.length < 2) continue;
-    const min = Math.min(...arr.map((r) => r.price));
-    if (arr.every((r) => r.price === min)) continue; // 모두 같은 가격이면 의미 없음
-    arr.filter((r) => r.price === min).forEach((r) => ids.add(r.id));
+    for (const r of arr) {
+      const peers = arr.filter((o) => o !== r && o.vendor.trim() !== r.vendor.trim() && fits(r, o));
+      if (!peers.length) continue;
+      if (peers.every((o) => r.price < o.price)) ids.add(r.id);
+    }
   }
   return ids;
 }

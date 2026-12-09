@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
 import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor, WIDTHS } from './options';
-import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort, W6 } from './utils';
+import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, latestPerFlow, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort, W6 } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
@@ -350,7 +350,8 @@ export default function App() {
           </div>
         ) : (
           groups.map((g) => {
-            const low = lowestIds(g.records);
+            // 대표 단가뿐 아니라 카드 안 규격·항로 탭의 최신 단가끼리도 비교
+            const low = lowestIds(g.records.flatMap((r) => latestPerFlow(series.get(r.id) ?? [r])));
             return (
               <section key={g.key} className="group">
                 <div className="group-head">
@@ -372,7 +373,7 @@ export default function App() {
                     prefW={filters.width}
                     card={series.get(r.id) ?? [r]}
                     flowOf={(rec) => flows.get(flowKey(rec)) ?? [rec]}
-                    lowest={low.has(r.id)}
+                    lowest={low}
                     // 규격 탭으로 다른 W 기록을 업데이트한 뒤에도 이 카드가 펼쳐진 채로
                     open={!!openId && (series.get(r.id) ?? [r]).some((x) => x.id === openId)}
                     onToggle={() => setOpenId((cur) => (cur && (series.get(r.id) ?? [r]).some((x) => x.id === cur) ? null : r.id))}

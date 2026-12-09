@@ -387,3 +387,4 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .tier-actions { display: flex; justify-content: space-between; gap: 8px; }
 
 .pcard-trend .stale { font-style: normal; color: #d97706; font-weight: 600; }
+.wtab .tab-star { font-style: normal; color: #16a34a; margin-left: 3px; }

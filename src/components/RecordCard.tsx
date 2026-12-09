@@ -10,7 +10,8 @@ interface Props {
   card: StonePriceRecord[];
   /** 기록의 단가 흐름(같은 카드 조건 + 같은 W, 최신순). 2건 이상이면 「단가 흐름」 표시 */
   flowOf: (rec: StonePriceRecord) => StonePriceRecord[];
-  lowest: boolean;
+  /** 최저가 기록 id (같은 두께·규격·마감·항로끼리) */
+  lowest: Set<string>;
   open: boolean;
   onToggle: () => void;
   /** 아래 버튼들은 지금 고른 규격의 기록 기준 */
@@ -115,7 +116,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
         <div className="pcard-sub">
           <b className="pcard-vendor" style={{ color: strip }}>{r.vendor}</b>
           {sub && ' · ' + sub}
-          {lowest && r.id === rep.id && <span className="lowest"> · ★ 최저가</span>}
+          {lowest.has(r.id) && <span className="lowest"> · ★ 최저가</span>}
         </div>
         <button type="button" className="caret" aria-expanded={open} aria-label={open ? '상세 닫기' : '상세 보기'} onClick={onToggle}>
           <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
@@ -137,7 +138,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
                 if (!card.some((y) => W6(y) === x.w && routeKey(y) === selR)) setSelR(routeKey(x.now));
               }}
             >
-              <b>{widthText(x.w)}</b> {formatPrice(x.now.price, x.now.currency)}
+              <b>{widthText(x.w)}</b> {formatPrice(x.now.price, x.now.currency)}{card.some((y) => W6(y) === x.w && lowest.has(y.id) && flowOf(y)[0]?.id === y.id) && <i className="tab-star">★</i>}
             </button>
           ))}
         </div>
@@ -146,7 +147,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
         <div className="wtabs" role="tablist" aria-label="항로별 단가">
           {routes.map((x) => (
             <button key={x.k} type="button" role="tab" aria-selected={x === rt} className={'wtab' + (x === rt ? ' on' : '')} onClick={() => setSelR(x.k)}>
-              <b>{tabName(x.now)}</b> {formatPrice(x.now.price, x.now.currency)}
+              <b>{tabName(x.now)}</b> {formatPrice(x.now.price, x.now.currency)}{lowest.has(x.now.id) && <i className="tab-star">★</i>}
             </button>
           ))}
         </div>
