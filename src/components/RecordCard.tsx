@@ -1,7 +1,7 @@
 import type { StonePriceRecord } from '../types';
 import { qtyUnitLabel, vendorColor } from '../options';
 import { useState } from 'react';
-import { W6, formatPrice, formatRecordAmount, priceTiers, splitFinish, unitCaption, widthGroups } from '../utils';
+import { W6, routeKey, routeName, formatPrice, formatRecordAmount, priceTiers, splitFinish, unitCaption, widthGroups } from '../utils';
 
 interface Props {
   /** 카드 대표 기록 (600W 최신, 없으면 최신) */
@@ -63,13 +63,28 @@ function Spark({ list }: { list: Pt[] }) {
 
 export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggle, onUpdate, onEdit, onCopy, onDelete, onBuy }: Props) {
   // 규격(W) 탭: 고른 규격으로 카드 전체(단가·이전 대비·그래프·계산·업데이트)가 바뀜
-  const groups = widthGroups(card);
+  // 항로 탭: 고른 규격 안에서 작업지·경로별. 항로가 다르면 단가·그래프·변동도 따로
+  const [selR, setSelR] = useState(routeKey(rep));
+  const inRoute = card.filter((x) => routeKey(x) === selR);
+  const groupsAll = widthGroups(card);
+  // 규격 탭 단가는 고른 항로 기준 (그 항로에 없으면 그 규격의 최신)
+  const groups = groupsAll.map((x) => ({ ...x, now: widthGroups(inRoute).find((y) => y.w === x.w)?.now ?? x.now }));
   const [selW, setSelW] = useState(W6(rep));
   const g = groups.find((x) => x.w === selW) ?? groups.find((x) => x.w === W6(rep)) ?? groups[0];
-  const r = g?.now ?? rep;
+  const routes = (() => {
+    const m = new Map<string, StonePriceRecord>();
+    for (const x of [...card].sort((a, b) => b.date.localeCompare(a.date)))
+      if (W6(x) === g.w && !m.has(routeKey(x))) m.set(routeKey(x), x);
+    return [...m.entries()].map(([k, now]) => ({ k, now }));
+  })();
+  const rt = routes.find((x) => x.k === selR) ?? routes.find((x) => x.now.id === g.now.id) ?? routes[0];
+  const r = rt?.now ?? g?.now ?? rep;
   const history = flowOf(r);
   const strip = vendorColor(r.vendor); // 왼쪽 색 띠 = 거래처 색
-  const sub = [r.workLocation, r.route].filter(Boolean).join(' · ');
+  // 항로 탭이 모두 같은 작업지면 작업지는 위에 한 번만, 탭에는 경로만
+  const sameWork = routes.length > 1 && routes.every((x) => x.now.workLocation.trim() === routes[0].now.workLocation.trim()) ? routes[0].now.workLocation.trim() : '';
+  const sub = routes.length > 1 ? sameWork : [r.workLocation, r.route].filter(Boolean).join(' · ');
+  const tabName = (x: StonePriceRecord) => (sameWork ? x.route.trim() || sameWork : routeName(x));
   // 마감은 하나씩 작은 태그로, 두께·W는 글자로
   const finishes = splitFinish(r.finish);
   const specRest = [r.thickness, groups.length > 1 ? W6(r) : r.width, r.repair].filter(Boolean).join(' · ');
@@ -112,9 +127,21 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
               role="tab"
               aria-selected={x.w === g.w}
               className={'wtab' + (x.w === g.w ? ' on' : '')}
-              onClick={() => setSelW(x.w)}
+              onClick={() => {
+                setSelW(x.w);
+                if (!card.some((y) => W6(y) === x.w && routeKey(y) === selR)) setSelR(routeKey(x.now));
+              }}
             >
               <b>{x.w}</b> {formatPrice(x.now.price, x.now.currency)}
+            </button>
+          ))}
+        </div>
+      )}
+      {routes.length > 1 && (
+        <div className="wtabs" role="tablist" aria-label="항로별 단가">
+          {routes.map((x) => (
+            <button key={x.k} type="button" role="tab" aria-selected={x === rt} className={'wtab' + (x === rt ? ' on' : '')} onClick={() => setSelR(x.k)}>
+              <b>{tabName(x.now)}</b> {formatPrice(x.now.price, x.now.currency)}
             </button>
           ))}
         </div>

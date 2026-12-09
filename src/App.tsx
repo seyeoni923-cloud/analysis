@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { EMPTY_FILTERS, type Filters, type StonePriceRecord } from './types';
 import { allColors, allFinishes, colorHex, vendorColor, DOMESTIC_VENDORS, FILTER_THICKNESSES, IMPORT_VENDORS, STONE_TYPES, UNASSIGNED, VENDORS, WORK_LOCATIONS, isImportVendor } from './options';
-import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, seriesKey as seriesKeyOf, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
+import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, daysSince, getLastBackup, groupRecords, lowestIds, matchesFilters, matchesSearch, needsBackup, splitFinish, type GroupSort, type ItemSort } from './utils';
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
@@ -156,7 +156,7 @@ export default function App() {
 
   async function del(r: StonePriceRecord) {
     const name = [r.stoneNumber, r.stoneName].filter(Boolean).join(' ');
-    const others = all.filter((x) => x.id !== r.id && seriesKeyOf(x) === seriesKeyOf(r)).length;
+    const others = all.filter((x) => x.id !== r.id && cardKey(x) === cardKey(r)).length;
     const msg = `${name} · ${r.vendor}\n${r.date} 단가 기록을 삭제할까요?` + (others ? `\n(같은 조건의 다른 단가 ${others}건은 남습니다)` : '');
     if (!(await confirmDialog(msg, { okText: '삭제', danger: true }))) return;
     await db.records.delete(r.id);

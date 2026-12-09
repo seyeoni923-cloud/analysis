@@ -300,7 +300,19 @@ export function groupRecords(records: StonePriceRecord[], groupSort: GroupSort =
 export function seriesKey(r: StonePriceRecord): string {
   return [r.vendor.trim(), r.stoneNumber.trim(), NS(r.stoneName), r.thickness.trim(), finKey(r.finish), String(r.repair ?? '').trim(), r.workLocation.trim(), routeOf(r), r.currency, r.priceUnit].join('|');
 }
-/** 단가 흐름(그래프) 키 = 카드 키 + 규격(W). 그래프는 카드 대표 규격만 */
+/** 항로 키 = 작업지 | 운송 경로 */
+export function routeKey(r: StonePriceRecord): string {
+  return r.workLocation.trim() + '|' + routeOf(r);
+}
+/** 항로 탭 이름: 「하문 · 하문-인천」, 비어 있으면 「항로 미입력」 */
+export function routeName(r: StonePriceRecord): string {
+  return [r.workLocation.trim(), routeOf(r)].filter(Boolean).join(' · ') || '항로 미입력';
+}
+/** 카드 키 (2026-12-09): 거래처·석재·두께·마감·통화·단위가 같으면 한 카드. 항로(작업지·경로)와 규격(W)은 카드 안 탭 */
+export function cardKey(r: StonePriceRecord): string {
+  return [r.vendor.trim(), r.stoneNumber.trim(), NS(r.stoneName), r.thickness.trim(), finKey(r.finish), String(r.repair ?? '').trim(), r.currency, r.priceUnit].join('|');
+}
+/** 단가 흐름(그래프) 키 = 같은 항로(seriesKey) + 규격(W). 그래프·변동은 항로·규격별 */
 export function flowKey(r: StonePriceRecord): string {
   return seriesKey(r) + '|' + W6(r);
 }
@@ -322,7 +334,7 @@ const newestFirst = (a: StonePriceRecord, b: StonePriceRecord) => b.date.localeC
 export function buildSeries(records: StonePriceRecord[]): Map<string, StonePriceRecord[]> {
   const byKey = new Map<string, StonePriceRecord[]>();
   for (const r of records) {
-    const k = seriesKey(r);
+    const k = cardKey(r);
     const arr = byKey.get(k);
     if (arr) arr.push(r);
     else byKey.set(k, [r]);
@@ -397,7 +409,8 @@ export function memoTierLabels(r: Pick<StonePriceRecord, 'memo'>, prices: number
 export function lowestIds(group: StonePriceRecord[]): Set<string> {
   const sets = new Map<string, StonePriceRecord[]>();
   for (const r of group) {
-    const k = `${r.currency}|${r.priceUnit}`;
+    // 항로끼리만 비교 (산지 가격과 도착 가격은 비교하지 않음)
+    const k = `${r.currency}|${r.priceUnit}|${routeKey(r)}`;
     const arr = sets.get(k);
     if (arr) arr.push(r);
     else sets.set(k, [r]);
