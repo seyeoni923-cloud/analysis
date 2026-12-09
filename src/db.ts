@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { StonePriceRecord } from './types';
 import { buildSeedRecords } from './seed';
-import { memoTierLabels, splitRepair } from './utils';
+import { memoTierLabels, repairToTiers, splitRepair } from './utils';
 
 class StoneDB extends Dexie {
   records!: Table<StonePriceRecord, string>;
@@ -120,6 +120,17 @@ class StoneDB extends Dexie {
           if (Array.isArray(r.priceLabels)) return;
           r.priceLabels = memoTierLabels(r, [r.price, ...(r.extraPrices ?? [])]) ?? [];
         });
+      });
+    // v12: 보수/보수X 따로 나뉜 기록 → 한 기록의 구간 단가(보수 | 보수X)로 합침
+    this.version(12)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade(async (tx) => {
+        const t = tx.table('records');
+        const all: StonePriceRecord[] = await t.toArray();
+        const merged = repairToTiers(all);
+        const keep = new Set(merged.map((r) => r.id));
+        await t.bulkDelete(all.filter((r) => !keep.has(r.id)).map((r) => r.id));
+        await t.bulkPut(merged);
       });
   }
 }

@@ -18,6 +18,8 @@ export interface PasteRow {
   route: string;
   currency: Currency;
   prices: number[];
+  /** 단가 이름 (보수 | 보수X 등). prices와 같은 순서, 없으면 undefined */
+  labels?: string[];
   priceUnit: PriceUnit;
   line: string; // 원문 구간
   /** 같은 조건의 기존 최신 기록 (있으면 이전 단가 비교·컬러/구분 채움) */
@@ -400,7 +402,7 @@ export function withHamunRoute<T extends { workLocation: string; route: string }
 }
 
 /**
- * 원문 줄의 「보수 / 보수x(무보수)」를 보수 필드로. 둘 다 있고 단가가 2개 이상이면 나온 순서대로 단가를 나눠 행 2개로.
+ * 원문 줄의 「보수 / 보수x(무보수)」 → 한 행의 단가 이름(labels). 「보수 $17.5 / 보수x $18.5」 → 단가 [17.5, 18.5], 이름 [보수, 보수X].
  * 석종이름 끝에 붙은 「보수/보수x」 꼬리는 뗌.
  */
 function splitRepairRows(rows: PasteRow[]): PasteRow[] {
@@ -409,8 +411,7 @@ function splitRepairRows(rows: PasteRow[]): PasteRow[] {
     const tags = [...new Set([...r.line.matchAll(/무보수|보수\s*[xX×]|보수/g)].map((m) => repairTag(m[0])))];
     const name = r.stoneName.replace(/\s*(무보수|보수\s*[xX×]?)(\s*\/\s*(무보수|보수\s*[xX×]?))*\s*$/, '').trim() || r.stoneName;
     if (!tags.length) out.push(r);
-    else if (tags.length === 1 || r.prices.length < 2) out.push({ ...r, stoneName: name, repair: tags[0] });
-    else tags.forEach((t, i) => r.prices[i] != null && out.push({ ...r, key: r.key + (i ? 'r' + i : ''), stoneName: name, repair: t, prices: [r.prices[i]] }));
+    else out.push({ ...r, stoneName: name, repair: '', labels: tags.length === r.prices.length ? tags : r.prices.length === 1 ? [tags[0]] : undefined });
   }
   return out;
 }

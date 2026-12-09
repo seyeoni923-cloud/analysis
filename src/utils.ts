@@ -133,6 +133,50 @@ export function splitRepair(list: StonePriceRecord[]): StonePriceRecord[] {
   return out.map((r) => (routeOf(r) !== String(r.route ?? '').trim() ? { ...r, route: routeOf(r) } : r));
 }
 
+/**
+ * 보수/보수X → 한 기록의 구간 단가로 (v12, 2026-12-09).
+ * 같은 날·같은 조건의 보수 기록과 보수X 기록을 하나로 합쳐 priceLabels ['보수','보수X'].
+ * 짝이 없는 기록은 단가 1개 + 이름 ['보수'] 등. repair 칸은 비움.
+ */
+export function repairToTiers(list: StonePriceRecord[]): StonePriceRecord[] {
+  const out: StonePriceRecord[] = [];
+  const groups = new Map<string, StonePriceRecord[]>();
+  for (const r of list) {
+    if (!r.repair) {
+      out.push(r);
+      continue;
+    }
+    const k = [seriesKey({ ...r, repair: '' }), r.date, W6(r)].join('|');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(r);
+  }
+  const order = (x: string) => (x === '보수' ? 0 : x === '보수X' ? 1 : 2);
+  for (const g of groups.values()) {
+    g.sort((a, b) => order(a.repair) - order(b.repair));
+    const prices: number[] = [];
+    const labels: string[] = [];
+    for (const r of g) {
+      const ps = [r.price, ...(r.extraPrices ?? [])];
+      ps.forEach((p, i) => {
+        const l = r.repair + (i ? ' ' + (i + 1) : '');
+        if (labels.some((x) => NS(x) === NS(l))) return;
+        prices.push(p);
+        labels.push(l);
+      });
+    }
+    const first = g.find((r) => !r.id.endsWith('-rx')) ?? g[0];
+    out.push({
+      ...first,
+      repair: '',
+      price: prices[0],
+      extraPrices: prices.slice(1),
+      priceLabels: labels,
+      memo: [...new Set(g.map((r) => r.memo.trim()).filter(Boolean))].join(' / '),
+    });
+  }
+  return out;
+}
+
 // ───── 검색 / 필터 ─────
 
 export function matchesSearch(r: StonePriceRecord, q: string): boolean {
@@ -316,11 +360,11 @@ export function widthGroups(card: StonePriceRecord[]): { w: string; now: StonePr
  */
 export function priceTiers(r: StonePriceRecord): { key: string; label: string; price: number }[] {
   const prices = [r.price, ...(r.extraPrices ?? [])];
-  if (prices.length < 2) return [{ key: '#0', label: '', price: r.price }];
-  // 구간 이름이 저장돼 있으면 그대로 사용 (v11~)
+  // 구간 이름이 저장돼 있으면 그대로 사용 (v11~). 보수만 받은 견적처럼 단가 1개짜리도 이름이 있으면 구간
   const pl = (r.priceLabels ?? []).map((l) => l.trim());
   if (pl.length === prices.length && pl.every(Boolean) && new Set(pl.map((l) => NS(l))).size === pl.length)
     return prices.map((price, i) => ({ key: NS(pl[i]), label: pl[i], price }));
+  if (prices.length < 2) return [{ key: '#0', label: '', price: r.price }];
   const labels = memoTierLabels(r, prices);
   return prices.map((price, i) => (labels ? { key: NS(labels[i]), label: labels[i], price } : { key: '#' + i, label: '단가' + (i + 1), price }));
 }

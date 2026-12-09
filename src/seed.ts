@@ -1,5 +1,5 @@
 import type { Currency, PriceUnit, StonePriceRecord } from './types';
-import { splitRepair } from './utils';
+import { repairToTiers, splitRepair } from './utils';
 
 /**
  * 기본 데이터 (2026-12-04 기준, 기존 Pickle 「석재 단가표」에서 옮긴 실제 입력값 45건 → 알래스카/타이거 분리로 46건).
@@ -61,8 +61,8 @@ const rows: Row[] = [
 export const SEED_ID_PREFIX = 'seed-';
 
 export function buildSeedRecords(): StonePriceRecord[] {
-  // 보수/보수x 이름은 보수 필드로 나눠서 넣음 (DB v10과 같은 규칙)
-  return splitRepair(rows.map(([date, vendor, stoneNumber, stoneName, finish, thickness, width, workLocation, route, currency, price, extraPrices, priceUnit, quotationCompany, quantity, memo], i) => {
+  // 보수/보수x는 한 기록의 구간 단가(보수 | 보수X)로 (DB v12와 같은 규칙)
+  return repairToTiers(splitRepair(rows.map(([date, vendor, stoneNumber, stoneName, finish, thickness, width, workLocation, route, currency, price, extraPrices, priceUnit, quotationCompany, quantity, memo], i) => {
     const at = `${date}T09:00:00.000Z`;
     return {
       id: SEED_ID_PREFIX + String(i + 1).padStart(3, '0'),
@@ -70,7 +70,7 @@ export function buildSeedRecords(): StonePriceRecord[] {
       currency, price, extraPrices, priceUnit, quotationCompany, quantity, quantityUnit: 'M2', memo,
       createdAt: at, updatedAt: at,
     } as StonePriceRecord;
-  }));
+  })));
 }
 
 /** 손대지 않은 기본 데이터인지 (백업 알림 판단용) */

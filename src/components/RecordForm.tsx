@@ -127,7 +127,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     ];
   }, [allRecords]);
   // 보수 칩: 해남고흥석이거나, 이미 보수 값이 있거나, 같은 석종이름 기록에 보수가 있을 때만
-  const showRepair = !!d.repair || NS(d.stoneName).includes('해남고흥') || (!!NS(d.stoneName) && allRecords.some((r) => NS(r.stoneName) === NS(d.stoneName) && r.repair));
+  const showRepair = !!d.repair || NS(d.stoneName).includes('해남고흥') || (!!NS(d.stoneName) && allRecords.some((r) => NS(r.stoneName) === NS(d.stoneName) && (r.repair || (r.priceLabels ?? []).some((l) => l.includes('보수')))));
   const routeOptions = useMemo(() => {
     const extra = [...new Set(allRecords.map((r) => (r.route ?? '').trim()).filter(Boolean))].filter((v) => !ROUTES.includes(v));
     return [...ROUTES, ...extra];
@@ -156,9 +156,10 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     setD((p) => ({ ...p, tiers: p.tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)) }));
     setErrors((e) => (e.price ? { ...e, price: undefined } : e));
   };
-  const toTierMode = () => {
+  const toTierMode = (names: string[] = []) => {
     const list = parsePriceList(d.price) ?? [];
-    const rows: Tier[] = list.map((p) => ({ label: '', price: String(p) }));
+    const rows: Tier[] = list.map((p, i) => ({ label: names[i] ?? '', price: String(p) }));
+    for (let i = rows.length; i < names.length; i++) rows.push({ label: names[i], price: '' });
     while (rows.length < 2) rows.push({ label: '', price: '' });
     setD((p) => ({ ...p, tiers: rows }));
   };
@@ -306,7 +307,6 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
           <ChipField label="두께" options={THICKNESSES} value={d.thickness} onChange={(v) => set('thickness', v)} custom />
           <ChipField label="구분" options={STONE_TYPES} value={d.stoneType} onChange={(v) => set('stoneType', v)} />
           <ChipField label="규격 (W)" options={WIDTHS} value={d.width} onChange={(v) => set('width', v)} custom />
-          {showRepair && <ChipField label="보수" options={REPAIRS} value={d.repair} onChange={(v) => set('repair', v)} />}
           <ChipField
             label="작업지"
             options={WORK_LOCATIONS}
@@ -348,7 +348,12 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
                   onChange={(e) => set('price', e.target.value)}
                 />
                 {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
-                <button type="button" className="tier-switch" onClick={toTierMode}>
+                {showRepair && (
+                  <button type="button" className="tier-switch" onClick={() => toTierMode(REPAIRS)}>
+                    ＋ 보수 / 보수X 단가로 나눠 입력
+                  </button>
+                )}
+                <button type="button" className="tier-switch" onClick={() => toTierMode()}>
                   ＋ 길이 구간별 단가로 입력 (예: 1100 이하 / 1100 이상)
                 </button>
               </>
@@ -361,7 +366,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
                         className="input tier-label"
                         aria-label={`${i + 1}번 구간 이름`}
                         value={t.label}
-                        placeholder={['1100 이하', '1100 이상', '1500 이상'][i] ?? '구간 이름'}
+                        placeholder={(showRepair ? REPAIRS : ['1100 이하', '1100 이상', '1500 이상'])[i] ?? '구간 이름'}
                         onChange={(e) => setTier(i, { label: e.target.value })}
                       />
                       <input

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../db';
 import type { StonePriceRecord } from '../types';
-import { REPAIRS, CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
+import { CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
 import ChipField from './ChipField';
 import { NS, formatPrice, isDuplicate, normalizeThickness, normalizeWidth, routeOf, todayISO, unitCaption, uuid, priceTiers } from '../utils';
 import { confirmSameStone } from '../sameStone';
@@ -189,6 +189,7 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
         price: r.prices[0],
         extraPrices: r.prices.slice(1),
         priceLabels: (() => {
+          if (r.labels && r.labels.length === r.prices.length) return r.labels;
           const t = r.prev ? priceTiers(r.prev) : [];
           return r.prices.length > 1 && t.length === r.prices.length && !t[0].key.startsWith('#') ? t.map((x) => x.label) : [];
         })(),
@@ -410,7 +411,7 @@ function RowCard({
       </span>
     );
   const stone = [r.stoneNumber, r.stoneName].filter(Boolean).join(' ');
-  const price = r.prices.map((p) => formatPrice(p, r.currency)).join(' / ');
+  const price = r.prices.map((p, i) => (r.labels?.[i] ? r.labels[i] + ' ' : '') + formatPrice(p, r.currency)).join(' / ');
   const prevPrice = r.prev ? [r.prev.price, ...(r.prev.extraPrices ?? [])].map((p) => formatPrice(p, r.prev!.currency)).join(' / ') : '';
 
   return (
@@ -488,7 +489,6 @@ function RowCard({
           <ChipField label="두께" options={THICKNESSES} value={r.thickness} onChange={(v) => onPick('thickness', v)} custom />
           <ChipField label="마감" options={finishes} value={r.finish} onChange={(v) => onPick('finish', v)} multi onAdd={addCustomFinish} />
           <ChipField label="규격 (W)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', v)} custom />
-          {(r.repair || NS(r.stoneName).includes('해남고흥')) && <ChipField label="보수" options={REPAIRS} value={r.repair} onChange={(v) => onPatch({ repair: v })} />}
           <ChipField label="작업지" options={WORK_LOCATIONS} value={r.workLocation} onChange={(v) => onPick('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routes} value={r.route} onChange={(v) => onPick('route', v)} custom placeholder="예: 하문-인천" />
           <div className="field">

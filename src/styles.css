@@ -378,7 +378,7 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .flow-tier { font-style: normal; font-size: 13px; color: var(--blue); }
 
 /* 길이 구간별 단가 입력 (v11) */
-.tier-switch { margin-top: 8px; padding: 6px 2px; border: 0; background: none; color: var(--blue); font-size: 14px; font-weight: 600; text-align: left; }
+.tier-switch { display: block; margin-top: 8px; padding: 6px 2px; border: 0; background: none; color: var(--blue); font-size: 14px; font-weight: 600; text-align: left; }
 .tier-switch.muted { color: var(--sub); font-weight: 500; }
 .tier-rows { display: flex; flex-direction: column; gap: 6px; }
 .tier-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 34px; gap: 6px; align-items: center; }
