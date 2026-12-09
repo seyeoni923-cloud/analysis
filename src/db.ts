@@ -1,10 +1,11 @@
 import Dexie, { type Table } from 'dexie';
-import type { StonePriceRecord } from './types';
+import type { StonePhoto, StonePriceRecord } from './types';
 import { buildSeedRecords } from './seed';
 import { memoTierLabels, repairToTiers, splitRepair } from './utils';
 
 class StoneDB extends Dexie {
   records!: Table<StonePriceRecord, string>;
+  photos!: Table<StonePhoto, string>;
   constructor() {
     super('stone-price-table');
     this.version(1).stores({
@@ -132,6 +133,11 @@ class StoneDB extends Dexie {
         await t.bulkDelete(all.filter((r) => !keep.has(r.id)).map((r) => r.id));
         await t.bulkPut(merged);
       });
+    // v13: 석재 사진첩. 사진은 이 기기에만 (원본은 줄여서 blob, 목록용 작은 사진 thumb)
+    this.version(13).stores({
+      records: 'id, date, vendor, stoneNumber, stoneName, updatedAt',
+      photos: 'id, stoneKey, createdAt',
+    });
   }
 }
 

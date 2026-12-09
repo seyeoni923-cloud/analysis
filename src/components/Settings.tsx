@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { StonePriceRecord } from '../types';
 import { db, restoreSeed } from '../db';
 import { customColors, customFinishes, mergeCustomColors, mergeCustomFinishes, removeCustomColor, removeCustomFinish } from '../options';
+import { photoBackupBlob, importPhotoBackup } from '../photos';
 import { parseBackupColors, parseBackupFinishes, BACKUP_REMIND_DAYS, daysSince, decodeText, getLastBackup, isSameEntry, parseBackup, parseCSVRecords, saveFile, setLastBackup, stamp, toBackupJSON, toCSV } from '../utils';
 import { alertDialog, confirmDialog } from './Dialog';
 
@@ -62,6 +63,33 @@ export default function Settings({ records, onClose, toast }: Props) {
     toast(`가져오기 완료: 새 기록 ${list.length - updated}건, 덮어쓰기 ${updated}건`);
   }
 
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  async function exportPhotos() {
+    setPhotoBusy(true);
+    try {
+      const { blob, count } = await photoBackupBlob();
+      if (!count) return alertDialog('저장된 사진이 없습니다.');
+      if (await saveFile(blob, `석재사진_백업_${stamp()}.json`, 'application/json')) toast(`사진 ${count}장 백업 파일을 만들었습니다`);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+  async function importPhotos(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setPhotoBusy(true);
+    try {
+      const n = await importPhotoBackup(await f.text());
+      toast(n ? `사진 ${n}장을 가져왔습니다` : '새로 가져올 사진이 없습니다 (이미 있음)');
+    } catch (err) {
+      alertDialog((err as Error).message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
   async function exportJSON() {
     const ok = await saveFile(toBackupJSON(records), `석재단가표_백업_${stamp()}.json`, 'application/json');
     if (!ok) return;
@@ -118,6 +146,16 @@ export default function Settings({ records, onClose, toast }: Props) {
               <button type="button" className="btn-ghost block" onClick={() => setPending(null)}>취소</button>
             </div>
           )}
+
+          <h3 className="sec">사진 백업</h3>
+          <p className="note sm-note">석재 사진은 파일이 커서 단가 백업과 따로 만듭니다. 만든 파일은 iCloud Drive나 파일 앱에 저장해 두세요.</p>
+          <button type="button" className="btn-outline block" disabled={photoBusy} onClick={exportPhotos}>
+            {photoBusy ? '만드는 중…' : '사진 백업 내보내기'}
+          </button>
+          <button type="button" className="btn-outline block" disabled={photoBusy} onClick={() => photoRef.current?.click()}>
+            사진 백업 가져오기
+          </button>
+          <input ref={photoRef} type="file" accept=".json,application/json" hidden onChange={importPhotos} />
 
           <h3 className="sec">엑셀</h3>
           <button type="button" className="btn-outline block" disabled={!records.length} onClick={() => saveFile(toCSV(records), `석재단가표_${stamp()}.csv`, 'text/csv;charset=utf-8').then(() => toast('CSV 파일을 만들었습니다'))}>

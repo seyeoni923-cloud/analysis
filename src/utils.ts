@@ -747,8 +747,8 @@ export function isSameEntry(a: StonePriceRecord, b: StonePriceRecord): boolean {
 
 /** iPhone: 공유 시트(파일 저장) 우선, 그 외 일반 다운로드 */
 /** 저장(또는 공유) 완료 시 true, 사용자가 취소하면 false */
-export async function saveFile(content: string, filename: string, mime: string): Promise<boolean> {
-  const blob = new Blob([content], { type: mime });
+export async function saveFile(content: string | Blob, filename: string, mime: string): Promise<boolean> {
+  const blob = typeof content === 'string' ? new Blob([content], { type: mime }) : content;
   const file = new File([blob], filename, { type: mime });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

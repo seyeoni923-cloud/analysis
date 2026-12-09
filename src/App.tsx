@@ -7,6 +7,7 @@ import { GROUP_SORTS, ITEM_SORTS, buildFlows, buildSeries, flowKey, cardKey, day
 import RecordCard from './components/RecordCard';
 import RecordForm from './components/RecordForm';
 import Settings from './components/Settings';
+import PhotoSheet from './components/PhotoSheet';
 import PricePickSheet, { buyUrl, canBuy } from './components/BuySheet';
 import { DialogHost, alertDialog, confirmDialog } from './components/Dialog';
 import PasteAssistant from './components/PasteAssistant';
@@ -86,6 +87,14 @@ export default function App() {
   }, []);
   const [form, setForm] = useState<FormState>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 석재 사진첩: 석재 묶음별 사진 장수 (사진 자체는 안 읽고 색인만)
+  const [photoFor, setPhotoFor] = useState<{ key: string; title: string } | null>(null);
+  const photoKeys = useLiveQuery(() => db.photos.orderBy('stoneKey').keys(), []);
+  const photoCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const k of (photoKeys ?? []) as string[]) m.set(k, (m.get(k) ?? 0) + 1);
+    return m;
+  }, [photoKeys]);
   const [buying, setBuying] = useState<StonePriceRecord | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -418,6 +427,9 @@ export default function App() {
                   <span>
                     {g.records.length}건 · 거래처 {g.vendorCount}곳
                   </span>
+                  <button type="button" className={'ph-btn' + (photoCount.get(g.key) ? ' has' : '')} aria-label={`${g.title} 사진`} onClick={() => setPhotoFor({ key: g.key, title: g.title })}>
+                    📷{photoCount.get(g.key) ? ` ${photoCount.get(g.key)}` : ''}
+                  </button>
                 </div>
                 {g.records.map((r) => (
                   <RecordCard
@@ -473,6 +485,7 @@ export default function App() {
           }}
         />
       )}
+      {photoFor && <PhotoSheet stoneKey={photoFor.key} title={photoFor.title} onClose={() => setPhotoFor(null)} toast={toast} />}
       {settingsOpen && <Settings records={all} onClose={() => setSettingsOpen(false)} toast={toast} />}
       {buying && <PricePickSheet key={buying.id} r={buying} onClose={() => setBuying(null)} />}
       <DialogHost />

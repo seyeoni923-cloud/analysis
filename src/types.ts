@@ -32,6 +32,21 @@ export interface StonePriceRecord {
   updatedAt: string;
 }
 
+/** 석재 사진 (DB v13). stoneKey = 석번|석종이름(띄어쓰기 무시) — 단가표 석재 묶음과 같음 */
+export interface StonePhoto {
+  id: string;
+  stoneKey: string;
+  /** 저장할 때의 석재 이름 (보내기 파일 이름·백업용) */
+  stoneTitle: string;
+  /** 짧은 이름: 「진한 블랙」 「12월 입고분」 등 */
+  label: string;
+  blob: Blob;
+  thumb: Blob;
+  w: number;
+  h: number;
+  createdAt: string;
+}
+
 export interface Filters {
   color: string;
   thickness: string;

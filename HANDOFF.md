@@ -325,3 +325,7 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
 - 수입 | 국내 탭(2026-12-09, 사용자 선택 「탭+밀기」, 「전체」는 사용자 요청으로 없앰 — 기본 수입, side ''=수입): 두께·마감·정렬 아래 `.side-tabs`, 건수 표시. Filters.side('수입'/'국내', isImportVendor 기준 — 기본 수입 거래처 목록에 없는 거래처는 국내).
   - 목록(main.list)을 손가락으로 오른쪽으로 밀면 수입 쪽, 왼쪽으로 밀면 국내 쪽으로 한 칸(70px 이상, 세로보다 가로가 2배). 화면 끝 28px(뒤로가기)·카드 탭·입력칸·그래프 위에서는 안 함.
   - 필터 개수·초기화에서 side 제외(초기화해도 탭 유지). 패널에서 거래처를 고르면 그 거래처 쪽 탭으로. 결과 없을 때 다른 쪽에 있으면 「국내 단가 보기」 버튼.
+- 석재 사진첩(2026-12-09, DB v13 `photos` 테이블: id, stoneKey(=groupKey 석번|NS이름), stoneTitle, label, blob(긴 변 1600 JPEG 0.82), thumb(360), w, h, createdAt). 이 기기에만 저장, 서버 없음.
+  - 석재 묶음 제목 오른쪽 「📷 N」 → `PhotoSheet`: 이름 적고 「＋ 사진 넣기」(input image/* multiple), 이름 칩으로 거르기, 눌러서 고르기 → 「N장 보내기」 = navigator.share({files}) (아이폰 공유 창 → 카톡·위챗). 🔍 크게 보기에서 이름 바꾸기·이 사진 보내기·삭제.
+  - 사진 추가 시 navigator.storage.persist() 요청. 사진 백업은 단가 백업과 따로(⚙️ 「사진 백업 내보내기/가져오기」, JSON + dataURL, 같은 id는 건너뜀). saveFile은 string|Blob.
+  - 아이폰 실기기 공유(카톡 첨부)는 헤드리스로 확인 불가 → 사용자 확인 필요.
