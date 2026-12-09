@@ -376,3 +376,12 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .wtab.on { background: var(--blue-soft); border-color: #93b4ff; color: var(--blue); }
 .wtab small { font-weight: 500; color: var(--muted); }
 .flow-tier { font-style: normal; font-size: 13px; color: var(--blue); }
+
+/* 길이 구간별 단가 입력 (v11) */
+.tier-switch { margin-top: 8px; padding: 6px 2px; border: 0; background: none; color: var(--blue); font-size: 14px; font-weight: 600; text-align: left; }
+.tier-switch.muted { color: var(--sub); font-weight: 500; }
+.tier-rows { display: flex; flex-direction: column; gap: 6px; }
+.tier-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 34px; gap: 6px; align-items: center; }
+.tier-row .input { min-width: 0; }
+.tier-del { height: 34px; width: 34px; border: 0; border-radius: 8px; background: #f1f3f6; color: #6b7280; font-size: 18px; line-height: 1; }
+.tier-actions { display: flex; justify-content: space-between; gap: 8px; }

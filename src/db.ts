@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { StonePriceRecord } from './types';
 import { buildSeedRecords } from './seed';
-import { splitRepair } from './utils';
+import { memoTierLabels, splitRepair } from './utils';
 
 class StoneDB extends Dexie {
   records!: Table<StonePriceRecord, string>;
@@ -111,6 +111,15 @@ class StoneDB extends Dexie {
       .upgrade(async (tx) => {
         const t = tx.table('records');
         await t.bulkPut(splitRepair(await t.toArray()));
+      });
+    // v11: 길이 구간 이름을 메모에서 읽어 priceLabels 칸에 저장 (메모는 그대로)
+    this.version(11)
+      .stores({ records: 'id, date, vendor, stoneNumber, stoneName, updatedAt' })
+      .upgrade(async (tx) => {
+        await tx.table('records').toCollection().modify((r: StonePriceRecord) => {
+          if (Array.isArray(r.priceLabels)) return;
+          r.priceLabels = memoTierLabels(r, [r.price, ...(r.extraPrices ?? [])]) ?? [];
+        });
       });
   }
 }

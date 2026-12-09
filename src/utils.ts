@@ -317,6 +317,17 @@ export function widthGroups(card: StonePriceRecord[]): { w: string; now: StonePr
 export function priceTiers(r: StonePriceRecord): { key: string; label: string; price: number }[] {
   const prices = [r.price, ...(r.extraPrices ?? [])];
   if (prices.length < 2) return [{ key: '#0', label: '', price: r.price }];
+  // 구간 이름이 저장돼 있으면 그대로 사용 (v11~)
+  const pl = (r.priceLabels ?? []).map((l) => l.trim());
+  if (pl.length === prices.length && pl.every(Boolean) && new Set(pl.map((l) => NS(l))).size === pl.length)
+    return prices.map((price, i) => ({ key: NS(pl[i]), label: pl[i], price }));
+  const labels = memoTierLabels(r, prices);
+  return prices.map((price, i) => (labels ? { key: NS(labels[i]), label: labels[i], price } : { key: '#' + i, label: '단가' + (i + 1), price }));
+}
+
+/** 예전 기록: 메모 「1100 이하 $56.5 · 1100 이상 $66.5」에서 구간 이름 읽기. 모두 읽히면 이름 배열, 아니면 null */
+export function memoTierLabels(r: Pick<StonePriceRecord, 'memo'>, prices: number[]): string[] | null {
+  if (prices.length < 2) return null;
   const found: { label: string; price: number }[] = [];
   // 「1100 이하 $56.5」 「1100 이하 ₩45,000」 「1100 이하 45,000원」
   for (const m of String(r.memo ?? '').matchAll(/([^·,;/\n$₩]+?)\s*(?:[$₩]\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*원)/g)) {
@@ -331,7 +342,7 @@ export function priceTiers(r: StonePriceRecord): { key: string; label: string; p
     return found[i].label;
   });
   const ok = labels.every(Boolean) && new Set(labels.map((l) => NS(l))).size === labels.length;
-  return prices.map((price, i) => (ok ? { key: NS(labels[i]), label: labels[i], price } : { key: '#' + i, label: '단가' + (i + 1), price }));
+  return ok ? labels : null;
 }
 
 /**
@@ -432,6 +443,7 @@ export function parseBackup(text: string): StonePriceRecord[] {
       currency: r.currency,
       price,
       extraPrices: Array.isArray(r.extraPrices) ? (r.extraPrices as unknown[]).filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : [],
+      priceLabels: Array.isArray(r.priceLabels) ? (r.priceLabels as unknown[]).map((x) => String(x ?? '')) : [],
       priceUnit: r.priceUnit as PriceUnit,
       quantity: typeof q === 'number' && Number.isFinite(q) ? q : null,
       quantityUnit: (rec.quantityUnit as string) || 'M2',
@@ -446,11 +458,11 @@ function csvCell(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '보수', '작업지', '운송경로', '통화', '단가', '추가단가', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
+const CSV_HEAD = ['날짜', '거래처', '석번', '석종이름', '마감', '두께', '구분', '컬러', '규격(W)', '보수', '작업지', '운송경로', '통화', '단가', '추가단가', '단가구간', '가격단위', '견적문의 업체', '물량', '물량단위', '메모'];
 
 export function toCSV(records: StonePriceRecord[]): string {
   const rows = records.map((r) =>
-    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.repair ?? '', r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
+    [r.date, r.vendor, r.stoneNumber, r.stoneName, r.finish, r.thickness, r.stoneType, r.color, r.width, r.repair ?? '', r.workLocation, r.route, r.currency, r.price, (r.extraPrices ?? []).join('/'), (r.priceLabels ?? []).join('/'), unitSuffix(r.priceUnit), r.quotationCompany, r.quantity ?? '', r.quantity == null ? '' : r.quantityUnit, r.memo]
       .map(csvCell)
       .join(',')
   );
@@ -524,6 +536,7 @@ const CSV_ALIASES: Record<string, string[]> = {
   currency: ['통화'],
   price: ['단가', '가격'],
   extraPrices: ['추가단가'],
+  priceLabels: ['단가구간', '구간'],
   priceUnit: ['가격단위', '단위'],
   quotationCompany: ['견적문의업체', '견적문의', '견적업체'],
   quantity: ['물량', '수량'],
@@ -607,6 +620,7 @@ export function parseCSVRecords(text: string): StonePriceRecord[] {
       currency,
       price,
       extraPrices,
+      priceLabels: get('priceLabels') ? get('priceLabels').split('/').map((x) => x.trim()) : [],
       priceUnit,
       quotationCompany: get('quotationCompany'),
       quantity: q.quantity,

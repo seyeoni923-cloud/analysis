@@ -19,6 +19,8 @@ export interface StonePriceRecord {
   currency: Currency;
   price: number; // 대표 단가(첫 번째). 최저가 비교·정렬 기준
   extraPrices: number[]; // 추가 단가 (v3). '$53 / $64 / $74.5' → price 53, extraPrices [64, 74.5]
+  /** 길이 구간 이름 (v11). [price, ...extraPrices] 와 같은 순서. 예: ['1100 이하','1100 이상']. 없으면 [] */
+  priceLabels?: string[];
   priceUnit: PriceUnit;
   quotationCompany: string; // 견적문의 업체
   quantity: number | null;

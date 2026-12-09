@@ -5,7 +5,7 @@ import { db } from '../db';
 import type { StonePriceRecord } from '../types';
 import { REPAIRS, CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
 import ChipField from './ChipField';
-import { NS, formatPrice, isDuplicate, normalizeThickness, normalizeWidth, routeOf, todayISO, unitCaption, uuid } from '../utils';
+import { NS, formatPrice, isDuplicate, normalizeThickness, normalizeWidth, routeOf, todayISO, unitCaption, uuid, priceTiers } from '../utils';
 import { confirmSameStone } from '../sameStone';
 import { PASTE_EXAMPLE, applyReply, fillFromExisting, newDraft, nextQuestion, parsePaste, rowProblem, type Draft, type PasteRow } from '../paste';
 import { alertDialog, confirmDialog } from './Dialog';
@@ -188,6 +188,10 @@ export default function PasteAssistant({ records, onClose, onSaved }: { records:
         currency: r.currency,
         price: r.prices[0],
         extraPrices: r.prices.slice(1),
+        priceLabels: (() => {
+          const t = r.prev ? priceTiers(r.prev) : [];
+          return r.prices.length > 1 && t.length === r.prices.length && !t[0].key.startsWith('#') ? t.map((x) => x.label) : [];
+        })(),
         priceUnit: r.priceUnit,
         quotationCompany: '',
         quantity: null,

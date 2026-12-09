@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Currency, PriceUnit, StonePriceRecord } from '../types';
 import { REPAIRS, CURRENCIES, DEFAULT_WIDTH, DOMESTIC_VENDORS, addCustomFinish, allFinishes, IMPORT_VENDORS, PRICE_UNITS, ROUTES, STONE_TYPES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, isImportVendor } from '../options';
-import { NS, formatRecordPrice, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, routeOf, todayISO, uuid } from '../utils';
+import { NS, formatPrice, formatRecordAmount, formatRecordPrice, parsePrice, priceTiers, flowKey, memoTierLabels, isDuplicate, normalizeThickness, normalizeWidth, parsePriceList, parseQuantity, routeOf, todayISO, uuid } from '../utils';
 import { confirmSameStone } from '../sameStone';
 import { db } from '../db';
 import ChipField from './ChipField';
@@ -33,31 +33,64 @@ interface Draft {
   currency: Currency;
   priceUnit: PriceUnit;
   price: string;
+  /** 길이 구간별 단가 줄. 비어 있으면 한 칸 입력(price) */
+  tiers: Tier[];
   quotationCompany: string;
   quantity: string;
   memo: string;
 }
 
-function toDraft(r: StonePriceRecord | null, mode: Props['mode']): Draft {
+type Tier = { label: string; price: string; prev?: number };
+
+function toTiers(r: StonePriceRecord, mode: Props['mode'], all: StonePriceRecord[]): Tier[] {
+  const t = priceTiers(r);
+  if (t.length < 2) return [];
+  const named = !t[0].key.startsWith('#');
+  const rows: Tier[] = t.map((x) => ({ label: named ? x.label : '', price: mode === 'update' ? '' : String(x.price), prev: x.price }));
+  // 업데이트: 예전 견적에만 있던 구간(예: 1500 이상)도 빈 줄로 보여 줌
+  if (mode === 'update' && named) {
+    const seen = new Set(t.map((x) => x.key));
+    const k = flowKey(r);
+    for (const o of [...all].filter((o) => o.id !== r.id && flowKey(o) === k).sort((a, b) => b.date.localeCompare(a.date)))
+      for (const x of priceTiers(o))
+        if (!x.key.startsWith('#') && !seen.has(x.key)) {
+          seen.add(x.key);
+          rows.push({ label: x.label, price: '', prev: x.price });
+        }
+  }
+  return rows;
+}
+
+/** 업데이트할 때 메모의 예전 구간 단가 문구(「1100 이하 $56.5 · …」)는 지움 */
+function memoForUpdate(r: StonePriceRecord): string {
+  if (!memoTierLabels(r, [r.price, ...(r.extraPrices ?? [])])) return r.memo;
+  return r.memo
+    .replace(/(?:길이|장척|기장)?\s*[^·,;/\n$₩]+?\s*(?:[$₩]\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*원)/g, '')
+    .replace(/^[\s·,;/]+|[\s·,;/]+$/g, '')
+    .replace(/\s*[·,;/]\s*(?=[·,;/])/g, '')
+    .trim();
+}
+
+function toDraft(r: StonePriceRecord | null, mode: Props['mode'], all: StonePriceRecord[] = []): Draft {
   if (!r)
     return {
       date: todayISO(), vendor: '', stoneNumber: '', stoneName: '', finish: '', thickness: '', stoneType: '', color: '', width: DEFAULT_WIDTH, repair: '',
-      workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', quotationCompany: '', quantity: '', memo: '',
+      workLocation: '', route: '', currency: 'USD', priceUnit: 'M2', price: '', tiers: [], quotationCompany: '', quantity: '', memo: '',
     };
   return {
     date: mode === 'copy' || mode === 'update' ? todayISO() : r.date,
     vendor: r.vendor, stoneNumber: r.stoneNumber, stoneName: r.stoneName, finish: r.finish, thickness: r.thickness,
     stoneType: r.stoneType, color: r.color, width: r.width, repair: r.repair ?? '', workLocation: r.workLocation, route: r.route ?? '', currency: r.currency, priceUnit: r.priceUnit,
-    price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), quotationCompany: r.quotationCompany,
+    price: mode === 'update' ? '' : [r.price, ...(r.extraPrices ?? [])].join(' / '), tiers: toTiers(r, mode, all), quotationCompany: r.quotationCompany,
     quantity: r.quantity == null ? '' : r.quantityUnit && r.quantityUnit !== 'M2' ? `${r.quantity}${r.quantityUnit === 'M' ? 'm' : r.quantityUnit}` : String(r.quantity),
-    memo: r.memo,
+    memo: mode === 'update' ? memoForUpdate(r) : r.memo,
   };
 }
 
 type Errors = Partial<Record<'date' | 'vendor' | 'stone' | 'price', string>>;
 
 export default function RecordForm({ initial, mode, allRecords, onClose, onSaved }: Props) {
-  const [d, setD] = useState<Draft>(() => toDraft(initial, mode));
+  const [d, setD] = useState<Draft>(() => toDraft(initial, mode, allRecords));
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -108,9 +141,33 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     };
   }, []);
 
+  // 구간별 입력: 단가를 넣은 줄만 저장 (이번 견적에 없는 구간은 비워 둠)
+  const tierPrices = () => {
+    const rows = d.tiers.filter((t) => t.price.trim());
+    if (!rows.length) return { err: '단가를 입력하세요.' };
+    const nums = rows.map((t) => parsePrice(t.price));
+    if (nums.some((n) => n === null)) return { err: '가격은 숫자로 입력하세요. (예: 56.5, 45,000)' };
+    const labels = rows.map((t) => t.label.trim());
+    if (rows.length > 1 && labels.some((l) => !l)) return { err: '구간 이름을 적어 주세요. (예: 1100 이하)' };
+    if (new Set(labels.map((l) => NS(l))).size !== labels.length) return { err: '같은 구간 이름이 두 번 있습니다.' };
+    return { prices: nums as number[], labels: rows.length > 1 ? labels : [] };
+  };
+  const setTier = (i: number, patch: Partial<Tier>) => {
+    setD((p) => ({ ...p, tiers: p.tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)) }));
+    setErrors((e) => (e.price ? { ...e, price: undefined } : e));
+  };
+  const toTierMode = () => {
+    const list = parsePriceList(d.price) ?? [];
+    const rows: Tier[] = list.map((p) => ({ label: '', price: String(p) }));
+    while (rows.length < 2) rows.push({ label: '', price: '' });
+    setD((p) => ({ ...p, tiers: rows }));
+  };
+  const toSingleMode = () =>
+    setD((p) => ({ ...p, tiers: [], price: p.tiers.map((t) => t.price.trim()).filter(Boolean).join(' / ') }));
+
   const pricePreview = (() => {
-    const list = parsePriceList(d.price);
-    if (list === null) return '';
+    const list = d.tiers.length ? tierPrices().prices ?? null : parsePriceList(d.price);
+    if (!list) return '';
     const [price, ...extraPrices] = list;
     return formatRecordPrice({ price, extraPrices, currency: d.currency, priceUnit: d.priceUnit });
   })();
@@ -120,8 +177,10 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
     if (!d.stoneNumber.trim() && !d.stoneName.trim()) errs.stone = '석번 또는 석종이름 중 하나는 입력하세요.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) errs.date = '견적받은 날짜를 입력하세요.';
     if (!d.vendor.trim()) errs.vendor = '거래처를 선택하거나 입력하세요.';
-    const prices = parsePriceList(d.price);
-    if (prices === null) errs.price = d.price.trim() ? '가격은 숫자로 입력하세요. (예: 27, 45,000, 여러 개는 53 / 64)' : '단가를 입력하세요.';
+    const tp = d.tiers.length ? tierPrices() : null;
+    const prices = tp ? tp.prices ?? null : parsePriceList(d.price);
+    if (tp?.err) errs.price = tp.err;
+    else if (prices === null) errs.price = d.price.trim() ? '가격은 숫자로 입력하세요. (예: 27, 45,000, 여러 개는 53 / 64)' : '단가를 입력하세요.';
     setErrors(errs);
     const firstKey = Object.keys(errs)[0];
     if (firstKey) {
@@ -155,6 +214,7 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
       currency: d.currency,
       price: prices![0],
       extraPrices: prices!.slice(1),
+      priceLabels: tp?.labels ?? [],
       priceUnit: d.priceUnit,
       quotationCompany: d.quotationCompany.trim(),
       quantity: q.quantity,
@@ -276,17 +336,66 @@ export default function RecordForm({ initial, mode, allRecords, onClose, onSaved
                 </button>
               ))}
             </div>
-            <input
-              className="input"
-              aria-label="단가"
-              autoFocus={mode === 'update'}
-              inputMode="decimal"
-              value={d.price}
-              placeholder="예: 27, 45,000 · 여러 단가는 53 / 64 / 74.5"
-              onChange={(e) => set('price', e.target.value)}
-            />
-            {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
-            <div className="field-hint-line">길이 구간별·보수 여부처럼 단가가 여러 개면 「/」로 나눠 입력하고, 구분은 메모에 적어 주세요. 최저가 비교는 첫 번째 단가로 합니다.</div>
+            {d.tiers.length === 0 ? (
+              <>
+                <input
+                  className="input"
+                  aria-label="단가"
+                  autoFocus={mode === 'update'}
+                  inputMode="decimal"
+                  value={d.price}
+                  placeholder={mode === 'update' && initial ? `이전 ${formatRecordAmount(initial)}` : '예: 27, 45,000'}
+                  onChange={(e) => set('price', e.target.value)}
+                />
+                {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
+                <button type="button" className="tier-switch" onClick={toTierMode}>
+                  ＋ 길이 구간별 단가로 입력 (예: 1100 이하 / 1100 이상)
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="tier-rows">
+                  {d.tiers.map((t, i) => (
+                    <div className="tier-row" key={i}>
+                      <input
+                        className="input tier-label"
+                        aria-label={`${i + 1}번 구간 이름`}
+                        value={t.label}
+                        placeholder={['1100 이하', '1100 이상', '1500 이상'][i] ?? '구간 이름'}
+                        onChange={(e) => setTier(i, { label: e.target.value })}
+                      />
+                      <input
+                        className="input tier-price"
+                        aria-label={`${t.label || i + 1 + '번 구간'} 단가`}
+                        autoFocus={mode === 'update' && i === 0}
+                        inputMode="decimal"
+                        value={t.price}
+                        placeholder={t.prev != null ? `이전 ${formatPrice(t.prev, d.currency)}` : '단가'}
+                        onChange={(e) => setTier(i, { price: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="tier-del"
+                        aria-label="이 구간 빼기"
+                        onClick={() => setD((p) => ({ ...p, tiers: p.tiers.filter((_, j) => j !== i) }))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="tier-actions">
+                  <button type="button" className="tier-switch" onClick={() => setD((p) => ({ ...p, tiers: [...p.tiers, { label: '', price: '' }] }))}>
+                    ＋ 구간 추가
+                  </button>
+                  <button type="button" className="tier-switch muted" onClick={toSingleMode}>
+                    한 단가로 입력
+                  </button>
+                </div>
+                {pricePreview && <div className="price-preview">저장값: {pricePreview}</div>}
+                {mode === 'update' && <div className="field-hint-line">이번 견적에 없는 구간은 비워 두면 저장되지 않고, 카드에는 마지막 단가가 남습니다.</div>}
+              </>
+            )}
             {errors.price && <div className="field-error">{errors.price}</div>}
           </div>
 
