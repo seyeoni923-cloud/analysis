@@ -422,11 +422,18 @@ export default function App() {
                       const hex = colorHex(g.records.find((x) => x.color)?.color ?? '');
                       return hex ? <span className="stone-dot" style={{ background: hex }} title="석재 컬러" /> : null;
                     })()}
-                    {g.title}
+                    {(() => {
+                      // 괄호 안 별칭은 작게: 「앙골라블랙 (G블랙 익스트림)」 → 한 줄
+                      const m = g.title.match(/^(.*?)\s*(\(.*\))$/);
+                      return m ? (
+                        <>
+                          {m[1]} <small className="alias">{m[2]}</small>
+                        </>
+                      ) : (
+                        g.title
+                      );
+                    })()}
                   </h2>
-                  <span>
-                    {g.records.length}건 · 거래처 {g.vendorCount}곳
-                  </span>
                   <button type="button" className={'ph-btn' + (photoCount.get(g.key) ? ' has' : '')} aria-label={`${g.title} 사진`} onClick={() => setPhotoFor({ key: g.key, title: g.title })}>
                     📷{photoCount.get(g.key) ? ` ${photoCount.get(g.key)}` : ''}
                   </button>
