@@ -5,7 +5,7 @@ import { db } from '../db';
 import type { StonePriceRecord } from '../types';
 import { CURRENCIES, DOMESTIC_VENDORS, IMPORT_VENDORS, PRICE_UNITS, ROUTES, THICKNESSES, VENDORS, WIDTHS, WORK_LOCATIONS, addCustomFinish, allFinishes, isImportVendor } from '../options';
 import ChipField from './ChipField';
-import { NS, formatPrice, isDuplicate, normalizeThickness, normalizeWidth, routeOf, todayISO, unitCaption, uuid, priceTiers } from '../utils';
+import { NS, formatPrice, isDuplicate, normalizeThickness, normalizeWidth, routeOf, todayISO, unitCaption, uuid, priceTiers , sameKindWidths } from '../utils';
 import { confirmSameStone } from '../sameStone';
 import { PASTE_EXAMPLE, applyReply, fillFromExisting, newDraft, nextQuestion, parsePaste, rowProblem, type Draft, type PasteRow } from '../paste';
 import { alertDialog, confirmDialog } from './Dialog';
@@ -488,7 +488,7 @@ function RowCard({
           </div>
           <ChipField label="두께" options={THICKNESSES} value={r.thickness} onChange={(v) => onPick('thickness', v)} custom />
           <ChipField label="마감" options={finishes} value={r.finish} onChange={(v) => onPick('finish', v)} multi onAdd={addCustomFinish} />
-          <ChipField label="규격 (폭·각)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', v)} custom />
+          <ChipField label="규격 (폭·각)" options={WIDTHS} value={r.width} onChange={(v) => onPick('width', sameKindWidths(v, r.width))} custom multi />
           <ChipField label="작업지" options={WORK_LOCATIONS} value={r.workLocation} onChange={(v) => onPick('workLocation', v)} custom />
           <ChipField label="운송 경로" options={routes} value={r.route} onChange={(v) => onPick('route', v)} custom placeholder="예: 하문-인천" />
           <div className="field">

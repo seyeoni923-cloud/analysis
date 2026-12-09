@@ -74,7 +74,22 @@ export function normalizeThickness(v: string): string {
   const s = v.trim();
   return /^\d+(\.\d+)?$/.test(s) ? s + 'T' : s.replace(/t$/, 'T');
 }
+/** 규격 여러 개(2026-12-09 복수 선택): 「500각/600각」. 각 부분을 정리하고 작은 것부터 */
 export function normalizeWidth(v: string): string {
+  const parts = [...new Set(v.split('/').map((x) => normalizeOneWidth(x)).filter(Boolean))];
+  return parts.sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })).join('/');
+}
+/** 같은 종류(폭 W / 각)만 남김: 마지막에 고른 칩과 종류가 다르면 예전 것은 뺌 */
+export function sameKindWidths(next: string, prev: string): string {
+  const kind = (x: string) => (/각$/.test(x) ? '각' : /W$/.test(x) ? 'W' : '');
+  const list = next.split('/').filter(Boolean);
+  const added = list.find((x) => !prev.split('/').includes(x));
+  if (!added || !kind(added)) return next;
+  return list.filter((x) => !kind(x) || kind(x) === kind(added)).join('/');
+}
+/** 화면 표시: 「500각/600각」 → 「500각 · 600각」 */
+export const widthText = (w: string) => w.split('/').filter(Boolean).join(' · ');
+function normalizeOneWidth(v: string): string {
   const s = v.trim();
   // 폭 표기는 두께 30T처럼 숫자 뒤 W로 통일: "800" / "800폭" / "W800" / "800w" → "800W"
   const m = s.match(/^(?:[wW]\s*)?(\d+)\s*(?:폭|[wW])?$/);

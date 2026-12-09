@@ -310,3 +310,4 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
   - 그래프·변동은 flowKey(= seriesKey(항로 포함) + W)라 항로끼리만 비교. 항로 탭이 모두 같은 작업지면 작업지는 위 줄에 한 번, 탭엔 경로만.
   - ★최저가(lowestIds)도 통화·단위·항로가 같은 카드끼리만 비교. 대표 = 600W 최신 기록(그 항로가 대표 항로).
 - 규격 칩(2026-12-09): 600W 700W 800W 900W + 200각 300각 500각 600각. normalizeWidth 「500 각/500角」→「500각」, 붙여넣기도 「300각」 인식. 칩 이름 「규격 (폭·각)」.
+- 규격 복수 선택(2026-12-09): ChipField multi. 저장값 「500각/600각」(normalizeWidth가 정리·작은 것부터). 폭(W)과 각은 섞이지 않게 sameKindWidths가 마지막 고른 종류만 남김. 카드·탭 표시는 widthText 「500각 · 600각」. 규격 탭은 그 조합 그대로 한 탭.
