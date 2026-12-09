@@ -36,7 +36,7 @@ export async function addPhotos(files: File[], stoneKey: string, stoneTitle: str
   for (const f of files) {
     const big = await shrink(f, 1600, 0.82);
     const small = await shrink(big.blob, 360, 0.75);
-    const p: StonePhoto = { id: uuid(), stoneKey, stoneTitle, label: label.trim(), blob: big.blob, thumb: small.blob, w: big.w, h: big.h, createdAt: new Date().toISOString() };
+    const p: StonePhoto = { id: uuid(), stoneKey, stoneTitle, label: label.trim(), data: await big.blob.arrayBuffer(), thumbData: await small.blob.arrayBuffer(), w: big.w, h: big.h, createdAt: new Date().toISOString() };
     await db.photos.add(p);
     n++;
   }
@@ -49,11 +49,50 @@ export async function addPhotos(files: File[], stoneKey: string, stoneTitle: str
   return n;
 }
 
+const JPG = { type: 'image/jpeg' };
+const EMPTY = new Blob([], JPG);
+
+/** 목록용 작은 사진 */
+export function thumbOf(p: StonePhoto): Blob {
+  return p.thumbData ? new Blob([p.thumbData], JPG) : (p.thumb ?? EMPTY);
+}
+
+/** 큰 사진. 예전 방식(Blob)으로 저장된 사진은 읽어서 ArrayBuffer로 바꿔 둠.
+ *  아이폰에서 원본을 못 읽으면 null (그때는 작은 사진으로 대신) */
+export async function loadBig(p: StonePhoto): Promise<Blob | null> {
+  if (p.data) return new Blob([p.data], JPG);
+  if (!p.blob) return null;
+  try {
+    const buf = await p.blob.arrayBuffer();
+    if (!buf.byteLength) return null;
+    await db.photos.update(p.id, { data: buf, blob: undefined });
+    return new Blob([buf], JPG);
+  } catch {
+    return null;
+  }
+}
+
+/** 사진첩을 열 때 예전 방식 사진을 조용히 새 방식으로 바꿈 (작은 사진 포함) */
+export async function upgradePhotos(list: StonePhoto[]): Promise<void> {
+  for (const p of list) {
+    if (!p.data && p.blob) await loadBig(p);
+    if (!p.thumbData && p.thumb) {
+      try {
+        const buf = await p.thumb.arrayBuffer();
+        if (buf.byteLength) await db.photos.update(p.id, { thumbData: buf, thumb: undefined });
+      } catch {
+        /* 무시 */
+      }
+    }
+  }
+}
+
 const safe = (s: string) => s.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
 
 /** 아이폰 공유 창으로 보내기 (카톡·위챗 등). 못 하면 false */
 export async function sharePhotos(list: StonePhoto[]): Promise<'ok' | 'cancel' | 'unsupported'> {
-  const files = list.map((p, i) => new File([p.blob], `${safe(p.stoneTitle) || '석재'}${p.label ? '_' + safe(p.label) : ''}_${i + 1}.jpg`, { type: 'image/jpeg' }));
+  const blobs = await Promise.all(list.map(async (p) => (await loadBig(p)) ?? thumbOf(p)));
+  const files = list.map((p, i) => new File([blobs[i]], `${safe(p.stoneTitle) || '석재'}${p.label ? '_' + safe(p.label) : ''}_${i + 1}.jpg`, { type: 'image/jpeg' }));
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (!nav.share || !nav.canShare?.({ files })) return 'unsupported';
   try {
@@ -84,8 +123,13 @@ export async function photoBackupBlob(): Promise<{ blob: Blob; count: number }> 
   let first = true;
   let count = 0;
   for (const p of await db.photos.toArray()) {
-    const { blob, thumb, ...meta } = p;
-    parts.push((first ? '' : ',') + JSON.stringify({ ...meta, data: await blobToDataURL(blob) }));
+    const { blob, thumb, data, thumbData, ...meta } = p;
+    const big = (await loadBig(p)) ?? thumbOf(p);
+    if (!big.size) continue;
+    parts.push((first ? '' : ',') + JSON.stringify({ ...meta, data: await blobToDataURL(big) }));
+    void blob;
+    void data;
+    void thumbData;
     first = false;
     count++;
     void thumb;
@@ -104,7 +148,7 @@ export async function importPhotoBackup(text: string): Promise<number> {
     if (!x?.id || have.has(x.id) || typeof x.data !== 'string') continue;
     const blob = await dataURLToBlob(x.data);
     const small = await shrink(blob, 360, 0.75);
-    await db.photos.add({ id: x.id, stoneKey: String(x.stoneKey ?? ''), stoneTitle: String(x.stoneTitle ?? ''), label: String(x.label ?? ''), blob, thumb: small.blob, w: Number(x.w) || 0, h: Number(x.h) || 0, createdAt: String(x.createdAt ?? new Date().toISOString()) });
+    await db.photos.add({ id: x.id, stoneKey: String(x.stoneKey ?? ''), stoneTitle: String(x.stoneTitle ?? ''), label: String(x.label ?? ''), data: await blob.arrayBuffer(), thumbData: await small.blob.arrayBuffer(), w: Number(x.w) || 0, h: Number(x.h) || 0, createdAt: String(x.createdAt ?? new Date().toISOString()) });
     n++;
   }
   return n;

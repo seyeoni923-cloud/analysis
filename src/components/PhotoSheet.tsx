@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type TouchEvent
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import type { StonePhoto } from '../types';
-import { addPhotos, sharePhotos } from '../photos';
+import { addPhotos, loadBig, sharePhotos, thumbOf, upgradePhotos } from '../photos';
 import { alertDialog, confirmDialog } from './Dialog';
 
 interface Props {
@@ -23,7 +23,14 @@ function useUrls(list: StonePhoto[] | undefined, pick: (p: StonePhoto) => Blob) 
 export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
   const photos = useLiveQuery(() => db.photos.where('stoneKey').equals(stoneKey).toArray(), [stoneKey]);
   const list = useMemo(() => [...(photos ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [photos]);
-  const thumbs = useUrls(list, (p) => p.thumb);
+  const thumbs = useUrls(list, thumbOf);
+  // 예전 방식으로 저장된 사진은 열 때 한 번 새 방식으로 바꿔 둠 (아이폰에서 깨지는 문제)
+  const upgraded = useRef(false);
+  useEffect(() => {
+    if (!photos || upgraded.current) return;
+    upgraded.current = true;
+    void upgradePhotos(photos);
+  }, [photos]);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [labelFilter, setLabelFilter] = useState('');
   const [newLabel, setNewLabel] = useState('');
@@ -116,18 +123,17 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
             </div>
           ) : (
             <>
-              <div className="ph-hint">사진을 눌러 고르고, 아래 「보내기」로 카톡·위챗에 보내세요. 🔍로 크게 봅니다.</div>
+              <div className="ph-hint">사진을 누르면 크게 봅니다. 왼쪽 위 ○를 눌러 고른 뒤 아래 「보내기」로 카톡·위챗에 보내세요.</div>
               <div className="ph-grid">
                 {shown.map((p) => (
                   <div key={p.id} className={'ph-item' + (sel.has(p.id) ? ' on' : '')}>
-                    <button type="button" className="ph-thumb" aria-pressed={sel.has(p.id)} aria-label={`${p.label || '사진'} 고르기`} onClick={() => toggle(p.id)}>
+                    <button type="button" className="ph-thumb" aria-label={`${p.label || '사진'} 크게 보기`} onClick={() => setViewId(p.id)}>
                       <img src={thumbs.get(p.id)} alt={p.label || title} loading="lazy" />
+                    </button>
+                    <button type="button" className="ph-pick" aria-pressed={sel.has(p.id)} aria-label={`${p.label || '사진'} 고르기`} onClick={() => toggle(p.id)}>
                       <span className="ph-check" aria-hidden="true">
                         {sel.has(p.id) ? '✓' : ''}
                       </span>
-                    </button>
-                    <button type="button" className="ph-zoom" aria-label="크게 보기" onClick={() => setViewId(p.id)}>
-                      🔍
                     </button>
                     <button type="button" className="ph-label" aria-label="사진 이름 바꾸기" onClick={() => (setViewId(p.id), setEditName(true))}>
                       {p.label || '이름 없음'} <span aria-hidden="true">✎</span>
@@ -178,8 +184,23 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
 }
 
 function PhotoViewer({ p, labels, editName, toast, onClose, onSend, onDelete }: { p: StonePhoto; labels: string[]; editName: boolean; toast: (m: string) => void; onClose: () => void; onSend: () => void; onDelete: () => void }) {
-  const url = useMemo(() => URL.createObjectURL(p.blob), [p.blob]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  // 큰 사진을 읽어 화면 주소로. 못 읽으면 작은 사진으로 대신
+  const [url, setUrl] = useState<string | null>(null);
+  const [fallback, setFallback] = useState(false);
+  useEffect(() => {
+    let u = '';
+    let alive = true;
+    void loadBig(p).then((b) => {
+      if (!alive) return;
+      setFallback(!b);
+      u = URL.createObjectURL(b ?? thumbOf(p));
+      setUrl(u);
+    });
+    return () => {
+      alive = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [label, setLabel] = useState(p.label);
   const dirty = label.trim() !== p.label;
   const save = async (v: string) => {
@@ -199,7 +220,8 @@ function PhotoViewer({ p, labels, editName, toast, onClose, onSend, onDelete }: 
         </button>
         <span>두 손가락으로 벌리거나 두 번 톡 → 확대</span>
       </div>
-      <ZoomImg src={url} alt={label || p.stoneTitle} />
+      {url ? <ZoomImg src={url} alt={label || p.stoneTitle} /> : <div className="ph-viewer-img" />}
+      {fallback && <div className="ph-fallback">원본 사진을 불러오지 못해 작은 사진으로 보여요. 이 사진은 지우고 다시 넣어 주세요.</div>}
       <div className="ph-viewer-bottom">
         <div className="ph-name-row">
           <input

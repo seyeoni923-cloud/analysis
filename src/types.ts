@@ -40,8 +40,12 @@ export interface StonePhoto {
   stoneTitle: string;
   /** 짧은 이름: 「진한 블랙」 「12월 입고분」 등 */
   label: string;
-  blob: Blob;
-  thumb: Blob;
+  /** 아이폰 사파리는 IndexedDB에 넣은 큰 Blob을 나중에 못 읽는 경우가 있어
+   *  2026-12-10부터 사진 데이터는 ArrayBuffer(data/thumbData)로 저장. blob/thumb는 예전 사진용 */
+  data?: ArrayBuffer;
+  thumbData?: ArrayBuffer;
+  blob?: Blob;
+  thumb?: Blob;
   w: number;
   h: number;
   createdAt: string;
