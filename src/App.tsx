@@ -417,7 +417,7 @@ export default function App() {
             return (
               <section key={g.key} className="group">
                 <div className="group-head">
-                  <h2>
+                  <h2 className={g.title.length > 14 ? 'long' : undefined}>
                     {(() => {
                       const hex = colorHex(g.records.find((x) => x.color)?.color ?? '');
                       return hex ? <span className="stone-dot" style={{ background: hex }} title="석재 컬러" /> : null;

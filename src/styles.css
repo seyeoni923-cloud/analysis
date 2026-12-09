@@ -442,3 +442,5 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .group-head h2 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .group-head h2 .alias { font-size: 13px; font-weight: 600; color: var(--sub); letter-spacing: -0.2px; }
 .group-head .ph-btn { flex: none; }
+.group-head h2.long { font-size: 16px; }
+.group-head h2.long .alias { font-size: 12px; }
