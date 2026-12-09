@@ -329,3 +329,4 @@ Dexie 인덱스: `id, date, vendor, stoneNumber, stoneName, updatedAt`.
   - 석재 묶음 제목 오른쪽 「📷 N」 → `PhotoSheet`: 이름 적고 「＋ 사진 넣기」(input image/* multiple), 이름 칩으로 거르기, 눌러서 고르기 → 「N장 보내기」 = navigator.share({files}) (아이폰 공유 창 → 카톡·위챗). 🔍 크게 보기에서 이름 바꾸기·이 사진 보내기·삭제.
   - 사진 추가 시 navigator.storage.persist() 요청. 사진 백업은 단가 백업과 따로(⚙️ 「사진 백업 내보내기/가져오기」, JSON + dataURL, 같은 id는 건너뜀). saveFile은 string|Blob.
   - 아이폰 실기기 공유(카톡 첨부)는 헤드리스로 확인 불가 → 사용자 확인 필요.
+- 사진 확대·이름 수정(2026-12-09): PhotoViewer 안 ZoomImg — 핀치(1~5배)·두 번 톡(1↔2.5배)·확대 중 끌기, 「원래 크기」 버튼. 저장된 1600px blob을 그대로 써서 추가 용량 없음. 데스크톱 dblclick은 터치 후 1초 안이면 무시(합성 dblclick이 확대를 되돌리던 문제). 이름: 썸네일 아래 「이름 ✎」 또는 🔍 → 이름 칸 바로 입력, 「이름 저장」/Enter/닫기 시 저장.

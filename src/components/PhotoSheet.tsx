@@ -1,5 +1,5 @@
 // 석재 사진첩 시트 (2026-12-09): 석재 묶음별 사진. 골라서 카톡·위챗으로 보내기
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type TouchEvent as RTouchEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import type { StonePhoto } from '../types';
@@ -29,6 +29,8 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
   const [newLabel, setNewLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [viewId, setViewId] = useState<string | null>(null);
+  // 사진 아래 이름을 누르면 크게 보기 + 이름 칸에 바로 입력
+  const [editName, setEditName] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -127,7 +129,9 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
                     <button type="button" className="ph-zoom" aria-label="크게 보기" onClick={() => setViewId(p.id)}>
                       🔍
                     </button>
-                    <div className="ph-label">{p.label || ' '}</div>
+                    <button type="button" className="ph-label" aria-label="사진 이름 바꾸기" onClick={() => (setViewId(p.id), setEditName(true))}>
+                      {p.label || '이름 없음'} <span aria-hidden="true">✎</span>
+                    </button>
                   </div>
                 ))}
               </div>
@@ -148,9 +152,12 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
 
       {view && (
         <PhotoViewer
+          key={view.id}
           p={view}
           labels={labels}
-          onClose={() => setViewId(null)}
+          editName={editName}
+          toast={toast}
+          onClose={() => (setViewId(null), setEditName(false))}
           onSend={() => send([view])}
           onDelete={async () => {
             if (!(await confirmDialog('이 사진을 지울까요?', { okText: '삭제', danger: true }))) return;
@@ -161,6 +168,7 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
               return n;
             });
             setViewId(null);
+            setEditName(false);
             toast('사진을 지웠습니다');
           }}
         />
@@ -169,24 +177,44 @@ export default function PhotoSheet({ stoneKey, title, onClose, toast }: Props) {
   );
 }
 
-function PhotoViewer({ p, labels, onClose, onSend, onDelete }: { p: StonePhoto; labels: string[]; onClose: () => void; onSend: () => void; onDelete: () => void }) {
+function PhotoViewer({ p, labels, editName, toast, onClose, onSend, onDelete }: { p: StonePhoto; labels: string[]; editName: boolean; toast: (m: string) => void; onClose: () => void; onSend: () => void; onDelete: () => void }) {
   const url = useMemo(() => URL.createObjectURL(p.blob), [p.blob]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   const [label, setLabel] = useState(p.label);
-  const save = (v: string) => db.photos.update(p.id, { label: v.trim() });
+  const dirty = label.trim() !== p.label;
+  const save = async (v: string) => {
+    if (v.trim() === p.label) return;
+    await db.photos.update(p.id, { label: v.trim() });
+    toast('사진 이름을 바꿨습니다');
+  };
+  const close = async () => {
+    await save(label); // 저장 안 누르고 닫아도 저장
+    onClose();
+  };
   return (
     <div className="ph-viewer" role="dialog" aria-modal="true" aria-label="사진 크게 보기">
       <div className="ph-viewer-top">
-        <button type="button" className="btn-ghost sm light" onClick={onClose}>
+        <button type="button" className="btn-ghost sm light" onClick={close}>
           × 닫기
         </button>
-        <span>{p.createdAt.slice(0, 10)}</span>
+        <span>두 손가락으로 벌리거나 두 번 톡 → 확대</span>
       </div>
-      <div className="ph-viewer-img" onClick={onClose}>
-        <img src={url} alt={label || p.stoneTitle} />
-      </div>
+      <ZoomImg src={url} alt={label || p.stoneTitle} />
       <div className="ph-viewer-bottom">
-        <input className="input" value={label} placeholder="사진 이름 (예: 진한 블랙)" onChange={(e) => setLabel(e.target.value)} onBlur={() => save(label)} />
+        <div className="ph-name-row">
+          <input
+            className="input"
+            value={label}
+            autoFocus={editName}
+            placeholder="사진 이름 (예: 진한 블랙)"
+            enterKeyHint="done"
+            onChange={(e) => setLabel(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget.blur(), save(label))}
+          />
+          <button type="button" className="btn-primary" disabled={!dirty} onClick={() => save(label)}>
+            {dirty ? '이름 저장' : '저장됨'}
+          </button>
+        </div>
         {labels.filter((l) => l !== label).length > 0 && (
           <div className="chips">
             {labels
@@ -207,6 +235,111 @@ function PhotoViewer({ p, labels, onClose, onSend, onDelete }: { p: StonePhoto; 
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 확대 보기: 두 손가락 벌리기·두 번 톡·끌어서 이동. 저장된 사진(긴 변 1600px) 그대로 써서 용량 추가 없음 */
+function ZoomImg({ src, alt }: { src: string; alt: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const img = useRef<HTMLImageElement>(null);
+  const st = useRef({ s: 1, x: 0, y: 0 });
+  const g = useRef<{ mode: 'pan' | 'pinch' | null; d: number; s: number; x: number; y: number; mx: number; my: number; lastTap: number }>({ mode: null, d: 0, s: 1, x: 0, y: 0, mx: 0, my: 0, lastTap: 0 });
+  const [zoomed, setZoomed] = useState(false);
+  // 손가락으로 두 번 톡 하면 브라우저가 dblclick도 보내서 확대가 바로 풀림 → 터치 직후 dblclick은 무시
+  const lastTouch = useRef(0);
+  const apply = () => {
+    const { s, x, y } = st.current;
+    if (img.current) img.current.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    setZoomed(s > 1.01);
+  };
+  // 사진이 화면 밖으로 너무 나가지 않게
+  const clamp = () => {
+    const b = box.current?.getBoundingClientRect();
+    const i = img.current;
+    if (!b || !i) return;
+    const { s } = st.current;
+    const mx = Math.max(0, (i.offsetWidth * s - b.width) / 2);
+    const my = Math.max(0, (i.offsetHeight * s - b.height) / 2);
+    st.current.x = Math.min(mx, Math.max(-mx, st.current.x));
+    st.current.y = Math.min(my, Math.max(-my, st.current.y));
+  };
+  // 손가락 위치를 화면 가운데 기준 좌표로
+  const rel = (cx: number, cy: number) => {
+    const b = box.current!.getBoundingClientRect();
+    return { x: cx - (b.left + b.width / 2), y: cy - (b.top + b.height / 2) };
+  };
+  const zoomAt = (to: number, cx: number, cy: number) => {
+    const { s, x, y } = st.current;
+    const p = rel(cx, cy);
+    const k = to / s;
+    st.current = { s: to, x: p.x - (p.x - x) * k, y: p.y - (p.y - y) * k };
+    if (to <= 1) st.current = { s: 1, x: 0, y: 0 };
+    clamp();
+    apply();
+  };
+  const onStart = (e: RTouchEvent) => {
+    const t = e.touches;
+    lastTouch.current = Date.now();
+    if (t.length === 2) {
+      const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      g.current = { ...g.current, mode: 'pinch', d, s: st.current.s, x: st.current.x, y: st.current.y, mx: (t[0].clientX + t[1].clientX) / 2, my: (t[0].clientY + t[1].clientY) / 2 };
+    } else if (t.length === 1) {
+      const now = Date.now();
+      if (now - g.current.lastTap < 300) {
+        g.current.lastTap = 0;
+        g.current.mode = null;
+        zoomAt(st.current.s > 1.01 ? 1 : 2.5, t[0].clientX, t[0].clientY);
+        return;
+      }
+      g.current = { ...g.current, lastTap: now, mode: 'pan', x: st.current.x, y: st.current.y, mx: t[0].clientX, my: t[0].clientY };
+    }
+  };
+  const onMove = (e: RTouchEvent) => {
+    const t = e.touches;
+    const c = g.current;
+    if (c.mode === 'pinch' && t.length === 2) {
+      const d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const to = Math.min(5, Math.max(1, (c.s * d) / c.d));
+      const p = rel(c.mx, c.my);
+      const k = to / c.s;
+      const mx = (t[0].clientX + t[1].clientX) / 2 - c.mx;
+      const my = (t[0].clientY + t[1].clientY) / 2 - c.my;
+      st.current = { s: to, x: p.x - (p.x - c.x) * k + mx, y: p.y - (p.y - c.y) * k + my };
+      clamp();
+      apply();
+    } else if (c.mode === 'pan' && t.length === 1 && st.current.s > 1.01) {
+      st.current.x = c.x + t[0].clientX - c.mx;
+      st.current.y = c.y + t[0].clientY - c.my;
+      clamp();
+      apply();
+    }
+  };
+  const onEnd = (e: RTouchEvent) => {
+    if (e.touches.length === 0) {
+      g.current.mode = null;
+      if (st.current.s < 1.05) {
+        st.current = { s: 1, x: 0, y: 0 };
+        apply();
+      }
+    }
+  };
+  return (
+    <div
+      ref={box}
+      className={'ph-viewer-img' + (zoomed ? ' zoomed' : '')}
+      onTouchStart={onStart}
+      onTouchMove={onMove}
+      onTouchEnd={onEnd}
+      onDoubleClick={(e) => Date.now() - lastTouch.current > 1000 && zoomAt(st.current.s > 1.01 ? 1 : 2.5, e.clientX, e.clientY)}
+      onWheel={(e) => zoomAt(Math.min(5, Math.max(1, st.current.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))), e.clientX, e.clientY)}
+    >
+      <img ref={img} src={src} alt={alt} draggable={false} />
+      {zoomed && (
+        <button type="button" className="ph-unzoom" onClick={() => ((st.current = { s: 1, x: 0, y: 0 }), apply())}>
+          원래 크기
+        </button>
+      )}
     </div>
   );
 }
