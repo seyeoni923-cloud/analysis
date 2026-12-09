@@ -1,7 +1,7 @@
 import type { StonePriceRecord } from '../types';
 import { qtyUnitLabel, vendorColor } from '../options';
 import { useState } from 'react';
-import { W6, formatPrice, formatRecordAmount, splitFinish, unitCaption, widthGroups } from '../utils';
+import { W6, formatPrice, formatRecordAmount, priceTiers, splitFinish, unitCaption, widthGroups } from '../utils';
 
 interface Props {
   /** 카드 대표 기록 (600W 최신, 없으면 최신) */
@@ -21,20 +21,26 @@ interface Props {
   onBuy: (rec: StonePriceRecord) => void;
 }
 
-/** 단가 변화: 오르면 ▲(빨강), 내리면 ▼(초록). 금액은 대표 단가 기준 */
-function Delta({ now, prev }: { now: StonePriceRecord; prev: StonePriceRecord }) {
-  const d = Math.round((now.price - prev.price) * 1000) / 1000;
+/** 단가 변화: 오르면 ▲(빨강), 내리면 ▼(초록) */
+function DeltaNum({ now, prev, currency }: { now: number; prev: number; currency: StonePriceRecord['currency'] }) {
+  const d = Math.round((now - prev) * 1000) / 1000;
   if (d === 0) return <span className="delta same">변동 없음</span>;
   const up = d > 0;
   return (
     <span className={'delta ' + (up ? 'up' : 'down')}>
-      {up ? '▲' : '▼'} {formatPrice(Math.abs(d), now.currency)}
+      {up ? '▲' : '▼'} {formatPrice(Math.abs(d), currency)}
     </span>
   );
 }
 
+/** 그래프 점: 기록 + 그 구간 단가 (최신순) */
+interface Pt {
+  rec: StonePriceRecord;
+  price: number;
+}
+
 /** 오래된 → 최신 순으로 점을 잇는 작은 그래프 */
-function Spark({ list }: { list: StonePriceRecord[] }) {
+function Spark({ list }: { list: Pt[] }) {
   const pts = [...list].reverse();
   const W = 260;
   const H = 54;
@@ -49,7 +55,7 @@ function Spark({ list }: { list: StonePriceRecord[] }) {
     <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="단가 흐름 그래프">
       <path d={d} fill="none" stroke="var(--blue)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       {pts.map((p, i) => (
-        <circle key={p.id} cx={x(i)} cy={y(p.price)} r={i === pts.length - 1 ? 4 : 3} fill={i === pts.length - 1 ? 'var(--blue)' : '#fff'} stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+        <circle key={p.rec.id} cx={x(i)} cy={y(p.price)} r={i === pts.length - 1 ? 4 : 3} fill={i === pts.length - 1 ? 'var(--blue)' : '#fff'} stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
       ))}
     </svg>
   );
@@ -67,7 +73,21 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
   // 마감은 하나씩 작은 태그로, 두께·W는 글자로
   const finishes = splitFinish(r.finish);
   const specRest = [r.thickness, groups.length > 1 ? W6(r) : r.width, r.repair].filter(Boolean).join(' · ');
-  const prev = history[history.findIndex((h) => h.id === r.id) + 1];
+  // 길이 구간 탭: 이 흐름(같은 규격)의 기록들에 나온 구간 전체. 최근 견적에 없는 구간은 마지막 받은 단가
+  const upto = history.slice(Math.max(0, history.findIndex((h) => h.id === r.id))); // r과 그 이전 기록
+  const tierMap = new Map<string, { key: string; label: string; pts: Pt[] }>();
+  for (const h of upto)
+    for (const t of priceTiers(h)) {
+      if (!tierMap.has(t.key)) tierMap.set(t.key, { key: t.key, label: t.label, pts: [] });
+      tierMap.get(t.key)!.pts.push({ rec: h, price: t.price });
+    }
+  const tiers = [...tierMap.values()];
+  const [selT, setSelT] = useState('');
+  const tier = tiers.length > 1 ? tiers.find((t) => t.key === selT) ?? tiers[0] : null;
+  // 그래프·변동에 쓰는 점: 구간이 있으면 그 구간, 없으면 대표 단가
+  const pts: Pt[] = tier ? tier.pts : upto.map((h) => ({ rec: h, price: h.price }));
+  const nowPt = pts[0];
+  const prevPt = pts[1];
 
   return (
     <div className={'pcard' + (open ? ' open' : '')} style={{ ['--strip' as string]: strip }}>
@@ -99,6 +119,16 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
           ))}
         </div>
       )}
+      {tier && (
+        <div className="wtabs" role="tablist" aria-label="길이 구간별 단가">
+          {tiers.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={t === tier} className={'wtab' + (t === tier ? ' on' : '')} onClick={() => setSelT(t.key)}>
+              <b>{t.label}</b> {formatPrice(t.pts[0].price, t.pts[0].rec.currency)}
+              {t.pts[0].rec.id !== r.id && <small> · {t.pts[0].rec.date.slice(5).replace('-', '.')}</small>}
+            </button>
+          ))}
+        </div>
+      )}
       {/* 두 줄 맞춤: 윗줄 두께·폭 ↔ 단가 / 아랫줄 마감 태그 ↔ 단위 */}
       <div className="pcard-main" onClick={onToggle}>
         <div className="pcard-spec">{specRest || (finishes.length ? <span className="fin-tags">{finishes.map((f) => (
@@ -106,7 +136,7 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
               {f}
             </span>
           ))}</span> : '규격 미입력')}</div>
-        <div className="pcard-price">{formatRecordAmount(r)}</div>
+        <div className="pcard-price">{tier ? formatPrice(nowPt.price, r.currency) : formatRecordAmount(r)}</div>
         <div className="fin-tags">{specRest && finishes.map((f) => (
             <span key={f} className="fin-tag">
               {f}
@@ -114,12 +144,13 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
           ))}</div>
         <div className="pcard-unit">{unitCaption(r.priceUnit)}</div>
       </div>
-      {prev && (
+      {(prevPt || (tier && nowPt.rec.id !== r.id)) && (
         <div className="pcard-trend" onClick={onToggle}>
           <span>
-            {r.date.slice(2).replace(/-/g, '.')} 견적 · 이전 {formatPrice(prev.price, prev.currency)}
+            {nowPt.rec.date.slice(2).replace(/-/g, '.')} 견적{prevPt && <> · 이전 {formatPrice(prevPt.price, prevPt.rec.currency)}</>}
+            {tier && nowPt.rec.id !== r.id && ' · 최근 견적엔 없음'}
           </span>
-          <Delta now={r} prev={prev} />
+          {prevPt && <DeltaNum now={nowPt.price} prev={prevPt.price} currency={r.currency} />}
         </div>
       )}
 
@@ -135,22 +166,22 @@ export default function RecordCard({ r: rep, card, flowOf, lowest, open, onToggl
             {r.memo && (<><dt>메모</dt><dd className="pre">{r.memo}</dd></>)}
           </dl>
 
-          {history.length > 1 && (
+          {pts.length > 1 && (
             <div className="flow">
-              <div className="flow-head">단가 흐름 <span>{unitCaption(r.priceUnit)} · {history.length}회 견적</span></div>
-              <Spark list={history} />
+              <div className="flow-head">
+                단가 흐름{tier && <em className="flow-tier"> · {tier.label}</em>} <span>{unitCaption(r.priceUnit)} · {pts.length}회 견적</span>
+              </div>
+              <Spark list={pts} />
               <ul className="flow-list">
-                {history.map((h, i) => (
-                  <li key={h.id} className={h.id === r.id ? 'now' : ''}>
-                    <span className="flow-date">
-                      {h.date}
-                    </span>
-                    <span className="flow-price">{formatRecordAmount(h)}{h.priceUnit !== r.priceUnit && <small> {unitCaption(h.priceUnit)}</small>}</span>
-                    <span className="flow-delta">{history[i + 1] ? <Delta now={h} prev={history[i + 1]} /> : <span className="delta same">처음</span>}</span>
-                    {h.id !== r.id && (
+                {pts.map((p, i) => (
+                  <li key={p.rec.id} className={p.rec.id === r.id ? 'now' : ''}>
+                    <span className="flow-date">{p.rec.date}</span>
+                    <span className="flow-price">{tier ? formatPrice(p.price, p.rec.currency) : formatRecordAmount(p.rec)}</span>
+                    <span className="flow-delta">{pts[i + 1] ? <DeltaNum now={p.price} prev={pts[i + 1].price} currency={p.rec.currency} /> : <span className="delta same">처음</span>}</span>
+                    {p.rec.id !== r.id && (
                       <span className="flow-act">
-                        <button type="button" className="link sm" onClick={() => onEdit(h)}>수정</button>
-                        <button type="button" className="link sm danger" onClick={() => onDelete(h)}>삭제</button>
+                        <button type="button" className="link sm" onClick={() => onEdit(p.rec)}>수정</button>
+                        <button type="button" className="link sm danger" onClick={() => onDelete(p.rec)}>삭제</button>
                       </span>
                     )}
                   </li>

@@ -369,8 +369,10 @@ input[type='date'].input { -webkit-appearance: none; appearance: none; min-width
 .input:not([type='date']), textarea.input { padding-right: 38px; }
 #clr-x { position: fixed; z-index: 9999; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #c7ccd4; color: #fff; font-size: 18px; line-height: 30px; text-align: center; padding: 0; display: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #clr-x:active { background: #9aa1ab; }
-.wtabs { display: flex; gap: 5px; margin-top: 7px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.wtabs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .wtabs::-webkit-scrollbar { display: none; }
 .wtab { flex: none; min-height: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; color: #4b5563; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .wtab b { font-weight: 800; margin-right: 2px; }
 .wtab.on { background: var(--blue-soft); border-color: #93b4ff; color: var(--blue); }
+.wtab small { font-weight: 500; color: var(--muted); }
+.flow-tier { font-style: normal; font-size: 13px; color: var(--blue); }

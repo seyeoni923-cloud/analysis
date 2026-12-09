@@ -310,6 +310,30 @@ export function widthGroups(card: StonePriceRecord[]): { w: string; now: StonePr
 }
 
 /**
+ * 길이 구간별 단가 (2026-12-09): 한 기록의 여러 단가(price + extraPrices)에 메모에서 이름을 붙임.
+ * 메모 「길이 1100 이하 $56.5 · 1100 이상 $66.5」 → [{key:'1100이하', label:'1100 이하', price:56.5}, …]
+ * 이름을 못 찾으면 「단가1」「단가2」(순서로 비교).
+ */
+export function priceTiers(r: StonePriceRecord): { key: string; label: string; price: number }[] {
+  const prices = [r.price, ...(r.extraPrices ?? [])];
+  if (prices.length < 2) return [{ key: '#0', label: '', price: r.price }];
+  const found: { label: string; price: number }[] = [];
+  for (const m of String(r.memo ?? '').matchAll(/([^·,;/\n$₩]+?)\s*[$₩]\s*(\d[\d,]*(?:\.\d+)?)/g)) {
+    const label = m[1].replace(/^\s*(?:길이|장척|기장|L)\s*/i, '').trim();
+    if (label) found.push({ label, price: Number(m[2].replace(/,/g, '')) });
+  }
+  const used = new Set<number>();
+  const labels = prices.map((p) => {
+    const i = found.findIndex((f, j) => !used.has(j) && f.price === p);
+    if (i < 0) return '';
+    used.add(i);
+    return found[i].label;
+  });
+  const ok = labels.every(Boolean) && new Set(labels.map((l) => NS(l))).size === labels.length;
+  return prices.map((price, i) => (ok ? { key: NS(labels[i]), label: labels[i], price } : { key: '#' + i, label: '단가' + (i + 1), price }));
+}
+
+/**
  * 최저가 id 집합.
  * 비교군 = 같은 석재 그룹 + 같은 통화 + 같은 가격단위 (환율·단위 환산 없음).
  * 비교군에 2건 이상 있을 때만 표시. 동률이면 모두 표시.
